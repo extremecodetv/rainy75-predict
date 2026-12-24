@@ -1,0 +1,37 @@
+# Staged sources, builds and device state
+.work/
+artifacts/
+build*/
+recovery/
+.config
+*.log
+*.bin
+!/models/switch25.bin
+*.elf
+*.map
+*.hex
+*.uf2
+*.raw
+*.dump
+*.zip
+
+# Local training and Python environments
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.pt
+*.pth
+*.npy
+*.npz
+*.safetensors
+
+# Machine-specific files
+*.pem
+*.key
+.env
+.env.*
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

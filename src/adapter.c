@@ -1,0 +1,185 @@
+#include <zephyr/kernel.h>
+#include <string.h>
+#include <zmk/ble.h>
+#include <zmk/endpoints.h>
+#include <zmk/event_manager.h>
+#include <zmk/events/ble_active_profile_changed.h>
+#include <zmk/events/ble_auth_state_changed.h>
+#include <zmk/events/endpoint_changed.h>
+#include <zmk/events/keycode_state_changed.h>
+#include <zmk/events/layer_state_changed.h>
+#include <zmk/events/usb_conn_state_changed.h>
+#include <zmk/hid.h>
+#include <zmk/hid_indicators.h>
+#include <zmk/usb.h>
+#include "engine.h"
+#include "effects.h"
+#include "overlay.h"
+#include "session.h"
+#include "tab.h"
+
+static struct rp_session session;
+static struct k_spinlock lock;
+static K_SEM_DEFINE(wake, 0, 1);
+static atomic_t failed;
+
+static bool gpt_t9(void) {
+    const char *name = rrgb_effect_name(rrgb_param_get(RRGB_P_EFFECT));
+    return name && strcmp(name, "gpt-t9") == 0;
+}
+
+/* ZMK selects a connected endpoint. A cable can power the keyboard while
+ * typing over BLE, so never use the presence of a USB host as the route. */
+static enum zmk_transport hint_transport(void) {
+    if (atomic_get(&failed) || zmk_ble_passkey_entry_active() || rrgb_host_active() ||
+        !rrgb_param_get(RRGB_P_ON)) return ZMK_TRANSPORT_NONE;
+
+    struct zmk_endpoint_instance ep = zmk_endpoint_get_selected();
+    if (ep.transport == ZMK_TRANSPORT_BLE &&
+        ep.ble.profile_index == zmk_ble_active_profile_index()) return ZMK_TRANSPORT_BLE;
+    if (ep.transport == ZMK_TRANSPORT_USB && zmk_usb_is_hid_ready() &&
+        zmk_usb_get_status() != USB_DC_SUSPEND) return ZMK_TRANSPORT_USB;
+    return ZMK_TRANSPORT_NONE;
+}
+
+static int observe(const zmk_event_t *eh) {
+    const struct zmk_keycode_state_changed *k = as_zmk_keycode_state_changed(eh);
+    bool allow = k && hint_transport() != ZMK_TRANSPORT_NONE &&
+                 rrgb_overlay_key_reactive(0, rrgb_now());
+    uint8_t mods = allow ? zmk_hid_get_explicit_mods() | k->implicit_modifiers |
+                           k->explicit_modifiers : 0;
+    bool signal;
+    k_spinlock_key_t key = k_spin_lock(&lock);
+    if (!allow) {
+        signal = session.enabled;
+        rp_stop(&session);
+    } else {
+        uint32_t hid = k->usage_page == HID_USAGE_KEY ? k->keycode : 0;
+        signal = rp_input(&session, hid, mods, k->state, k_uptime_get_32());
+    }
+    k_spin_unlock(&lock, key);
+    if (signal) {
+        k_sem_give(&wake);
+    }
+    return ZMK_EV_EVENT_BUBBLE;
+}
+ZMK_LISTENER(rp_events, observe);
+ZMK_SUBSCRIPTION(rp_events, zmk_keycode_state_changed);
+ZMK_SUBSCRIPTION(rp_events, zmk_layer_state_changed);
+ZMK_SUBSCRIPTION(rp_events, zmk_usb_conn_state_changed);
+ZMK_SUBSCRIPTION(rp_events, zmk_endpoint_changed);
+ZMK_SUBSCRIPTION(rp_events, zmk_ble_active_profile_changed);
+ZMK_SUBSCRIPTION(rp_events, zmk_ble_auth_state_changed);
+
+static bool can_offer(void) {
+    return hint_transport() == ZMK_TRANSPORT_USB && gpt_t9() && rrgb_param_get(RRGB_P_VAL) &&
+           !(zmk_hid_indicators_get_current_profile() & BIT(HID_USAGE_LED_CAPS_LOCK - 1)) &&
+           rrgb_overlay_key_reactive(0, rrgb_now());
+}
+
+unsigned rp_accept(char *out) {
+    if (!can_offer()) return 0;
+    k_spinlock_key_t key = k_spin_lock(&lock);
+    unsigned n = rp_take_offer(&session, out, k_uptime_get_32());
+    k_spin_unlock(&lock, key);
+    if (n) k_sem_give(&wake);
+    return n;
+}
+
+/* The model worker owns this snapshot. Key events can invalidate its ticket
+ * between dictionary blocks and between speculative model steps. */
+static struct rp_job running;
+
+static bool cancelled(void) {
+    k_spinlock_key_t key = k_spin_lock(&lock);
+    bool stale = !rp_eligible(&session, running, k_uptime_get_32());
+    k_spin_unlock(&lock, key);
+    return stale || !can_offer();
+}
+
+static void consider(struct rp_job job) {
+    if (job.key == ' ' || !can_offer()) return;
+    running = job;
+    char prefix[RP_PREFIX_MAX + 1], suffix[RP_SUFFIX_MAX + 1];
+    uint8_t length;
+    for (;;) {
+        k_spinlock_key_t key = k_spin_lock(&lock);
+        uint32_t now = k_uptime_get_32();
+        if (!rp_eligible(&session, job, now)) {
+            k_spin_unlock(&lock, key);
+            return;
+        }
+        uint32_t age = now - session.last;
+        if (age >= RP_PAUSE_MS) {
+            length = session.length;
+            memcpy(prefix, session.prefix, length + 1);
+            k_spin_unlock(&lock, key);
+            break;
+        }
+        k_spin_unlock(&lock, key);
+        k_sem_take(&wake, K_MSEC(RP_PAUSE_MS - age));
+    }
+    unsigned n = rp_complete(prefix, length, rp_scores(), suffix, cancelled);
+    if (n && !cancelled()) {
+        k_spinlock_key_t key = k_spin_lock(&lock);
+        rp_offer(&session, job, suffix, n, k_uptime_get_32());
+        k_spin_unlock(&lock, key);
+    }
+}
+
+/* The only thread that touches the floating-point engine and its scratch buffers. */
+static void infer(void *a, void *b, void *c) {
+    /* A USB or BLE event can change generation before the first key. Keep all
+     * model operations, including the first ILM clear, off the boot path. */
+    bool initialized = false;
+    uint32_t generation = 0;
+    k_sem_take(&wake, K_FOREVER);
+    for (;;) {
+        k_spinlock_key_t key = k_spin_lock(&lock);
+        uint32_t now = k_uptime_get_32();
+        rp_idle(&session, now);
+        struct rp_job job = rp_take(&session);
+        k_timeout_t timeout = session.enabled ? K_MSEC(RP_IDLE_MS - (now - session.last)) : K_FOREVER;
+        k_spin_unlock(&lock, key);
+
+        if (initialized && generation != job.generation) {
+            rp_reset();
+        }
+        generation = job.generation;
+        if (!job.key) {
+            k_sem_take(&wake, timeout);
+            continue;
+        }
+        if (!initialized) {
+            if (!rp_init() || !rp_words_init()) {
+                atomic_set(&failed, 1);
+                key = k_spin_lock(&lock);
+                rp_stop(&session);
+                k_spin_unlock(&lock, key);
+                return;
+            }
+            initialized = true;
+        }
+        struct rp_hint hint = rp_next(job.key);
+        key = k_spin_lock(&lock);
+        rp_publish(&session, job, hint, k_uptime_get_32());
+        k_spin_unlock(&lock, key);
+        consider(job);
+    }
+}
+K_THREAD_DEFINE(rp_worker, 3072, infer, NULL, NULL, NULL, 12, 0, 0);
+
+/* The staged engine supplies the effective brightness, including its battery
+ * cap and idle/fade policy. Functional indicators are drawn afterwards. */
+void rp_render_hints(struct rrgb *px, uint16_t n, uint32_t tick, uint8_t brightness) {
+    if (!brightness || !rrgb_overlay_key_reactive(0, tick)) return;
+    k_spinlock_key_t key = k_spin_lock(&lock);
+    bool active = session.frame.mode != RP_DARK;
+    k_spin_unlock(&lock, key);
+    if (!active || hint_transport() == ZMK_TRANSPORT_NONE) return;
+    bool show_tab = can_offer();
+    key = k_spin_lock(&lock);
+    struct rp_frame frame = rp_render_frame(&session, k_uptime_get_32(), show_tab);
+    k_spin_unlock(&lock, key);
+    rp_paint(px, n, brightness, frame);
+}

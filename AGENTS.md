@@ -1,0 +1,26 @@
+# Rainy75 Predict
+
+Keep documentation and code comments in English. This ZMK module targets the Rainy 75 Pro ANSI with the default keymap.
+
+## Development
+
+- Use Linux or WSL. Follow [the build guide](docs/build.md) to prepare the sibling `../rainy75-zmk` checkout. The build checks its revision and the patched trees in `scripts/trees.lock`.
+- Edit `scripts/profile.py` or `scripts/keymap.py` for port integration. The scripts regenerate the staged copy in `.work/`. Keep the upstream checkout clean.
+- Keep inference in the worker in `src/adapter.c`. RGB rendering and key events must stay responsive. Discard stale predictions on context or endpoint changes.
+- Use the selected ZMK endpoint even when a USB cable supplies power. BLE gets letter hints only. USB completion requires a fresh, visible GPT-T9 offer and a physical Tab press.
+- Keep the physical key mapping consistent across `src/keys.h`, `src/lighting.c`, `training/corpus.py` and `scripts/ruwords.py`. The host owns the layout.
+
+## Verification
+
+Run from the repository root after firmware changes. The first command populates the cache for the two offline scripts.
+
+```bash
+python3 scripts/prepare.py
+bash scripts/test.sh ../rainy75-zmk
+bash scripts/build.sh ../rainy75-zmk
+```
+
+- Check `artifacts/memory.json` against [benchmarks](docs/benchmarks.md) after changes to code or assets. Distinguish QEMU, mocked endpoints and physical tests in reports.
+- For model changes, run the [Python tests and C comparison](training/README.md#check-the-included-model). Keep the model pin in `scripts/prepare.py` and prediction fixtures consistent with `models/switch25.bin`.
+- Keep generated firmware, device backups, logs, datasets and training checkpoints out of Git. Use synthetic input for tests. Never log keystrokes.
+- Building and testing require no hardware. Get explicit permission before flashing, resetting or confirming an image. Preserve the known-good fallback slot.

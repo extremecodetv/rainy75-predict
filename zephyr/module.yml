@@ -1,0 +1,5 @@
+name: rainy75-predict
+build:
+  cmake: .
+  settings:
+    dts_root: .

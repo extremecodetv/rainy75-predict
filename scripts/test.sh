@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Run the component tests with the firmware's instruction set and ABI or natively.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+root=$(cd "${1:?Usage: bash scripts/test.sh /path/to/rainy75-zmk [--native]}" && pwd)
+cd "$repo"
+python3 scripts/prepare.py --offline
+python3 scripts/profile.py "$root" .work/port
+rgb=.work/port/src/rainy_rgb
+gen=.work/generated
+mock=.work/tab-mock
+mkdir -p "$mock"/{zephyr,drivers,zmk/events}
+# Tests provide in-memory Zephyr and ZMK interfaces for the production adapters.
+for h in zephyr/{device,kernel} drivers/behavior zmk/{behavior,ble,endpoints,event_manager,hid,hid_indicators,keymap,usb,usb_hid} \
+    zmk/events/{ble_active_profile,ble_auth_state,endpoint,keycode_state,layer_state,usb_conn_state}_changed; do
+    touch "$mock/$h.h"
+done
+
+flags=(-std=c11 -Os -Wall -Wextra -Werror -DCONFIG_RAINY_RGB_ANSI_LEDMAP=1)
+native=${2:-}
+sdk="$root/toolchain/zephyr-sdk-0.17.0"
+tools="$sdk/riscv64-zephyr-elf"
+arch=rv32imafc_zicsr_zifencei
+crt="$tools/picolibc/riscv64-zephyr-elf/lib/$arch/ilp32f/crt0-semihost.o"
+qemu="$sdk/sysroots/x86_64-pokysdk-linux/usr/bin/qemu-system-riscv32"
+
+run_test() {
+    local output=".work/$1"
+    echo "Running $1"
+    shift
+    if [[ $native == --native ]]; then
+        "${CC:-cc}" "${flags[@]}" "$@" -lm -o "$output"
+        "$output"
+        return
+    fi
+    "$tools/bin/riscv64-zephyr-elf-gcc" -march="$arch" -mabi=ilp32f \
+        -specs=picolibc.specs --oslib=semihost -nostartfiles "$crt" \
+        -Wl,--defsym=__flash=0x80000000,--defsym=__flash_size=0x100000 \
+        -Wl,--defsym=__ram=0x80100000,--defsym=__ram_size=0x100000 \
+        -T picolibc.ld "${flags[@]}" "$@" -lm -o "$output.elf"
+    timeout 20s "$qemu" -machine virt -cpu rv32 -nographic -bios none -kernel "$output.elf" \
+        -semihosting-config enable=on,target=native -no-reboot
+}
+
+run_test test_tab -Wno-unused-parameter -I"$mock" -Isrc tests/tab.c
+run_test test_adapter -Wno-unused-parameter -I"$mock" -Isrc -I"$rgb" tests/adapter.c \
+    src/{session,lighting}.c "$rgb/led_map.c"
+python3 tests/ruwords.py .work/cache/ru_50k.txt "$gen/ru_reference.h"
+run_test test_ruwords -Isrc -I"$gen" tests/ruwords.c src/ruwords.c "$gen/assets.c"
+run_test test -Isrc -I"$gen" -I"$rgb" tests/{test,completion}.c src/{predict,session,lighting,complete,ruwords}.c \
+    "$gen"/{model,assets,words}.c "$rgb/led_map.c"
+for suite in effects color overlay ble_status lighting; do
+    run_test "test_$suite" "$rgb/tests/test_$suite.c" "$rgb"/{color,effects,led_map,overlay,ble_status,lighting}.c
+done

@@ -1,0 +1,9 @@
+/ {
+    behaviors {
+        /omit-if-no-ref/ rp_tab: rp_tab {
+            compatible = "rainy,behavior-predict-tab";
+            #binding-cells = <0>;
+            display-name = "GPT-T9 Tab";
+        };
+    };
+};
