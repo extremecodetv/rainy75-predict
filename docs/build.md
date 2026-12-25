@@ -61,14 +61,17 @@ bash scripts/build.sh ../rainy75-zmk --profile compact-ram
 
 Both compact profiles lower the Zephyr default, ZMK and Bluetooth HCI driver log levels at compile time. Modules that set their own level can still emit informational messages. The smaller buffer in `compact-ram` can drop more diagnostics during bursts. Use `standard` to investigate issues. All profiles keep the same model, dictionaries, logger stack, USB serial buffers, MCUmgr and Studio transports.
 
-The build checks effective logging settings, selected ZMK options, linked calls, embedded assets, memory layout, image header, hash and size. The application uses the port's open BLE controller. See [measured footprints](benchmarks.md#firmware-footprint). The paths below show the default build.
+The build checks effective logging settings, selected ZMK options, linked calls, embedded assets, memory layout, image header, hash and size. The application uses the port's open BLE controller. See [measured footprints](benchmarks.md#firmware-footprint).
+
+### Local build outputs
+
+The build creates these files locally. Both `artifacts/` and `.work/` are ignored by Git. The paths below are for the standard profile.
 
 | File | Contents |
 | --- | --- |
 | `artifacts/memory.json` | Verified build footprint and image hash |
 | `artifacts/build.log` | Full compiler and linker log |
 | `artifacts/rainy75-predict-test.bin` | Experimental MCUboot application only |
-| `artifacts/rainy75-config.html` | Local configurator with the extra lighting profile |
 | `.work/build/zephyr/zmk.elf` | ELF with symbols |
 | `.work/build/disassembly.txt` | RISC-V disassembly |
 
@@ -96,7 +99,7 @@ bash scripts/test.sh ../rainy75-sk75-zmk
 bash scripts/build.sh ../rainy75-sk75-zmk --rf24g
 ```
 
-The script checks [the fork's patched trees](../scripts/trees-rf24g.lock) and stages its own copy in `.work/port-rf24g/`. The default radio profile is `compact-ram`. Look in `artifacts/rf24g/compact-ram/` for the test image, local configurator, build log and memory report. Add `--profile compact` to keep the larger log buffer and write to `artifacts/rf24g/compact/`. The radio build with standard logging exceeds the application limit.
+The script checks [the fork's patched trees](../scripts/trees-rf24g.lock) and stages its own copy in `.work/port-rf24g/`. The default radio profile is `compact-ram`. Look in `artifacts/rf24g/compact-ram/` for the test image, build log and memory report. Add `--profile compact` to keep the larger log buffer and write to `artifacts/rf24g/compact/`. The radio build with standard logging exceeds the application limit.
 
 ### Controls on the default ANSI keymap
 
@@ -114,7 +117,7 @@ The test profile disables sleep and uses manual confirmation. Review the inherit
 
 ## Behavior and limitations
 
-- On the default ANSI keymap, **Fn + Backslash** (above Enter) cycles effects and **Fn + Enter** changes hue. The generated HTML configurator knows the GPT-T9 name. The stock page may hide it. Wait for the Bluetooth connection animation to finish before enabling predictions. Both Shift presses reach the host.
+- On the default ANSI keymap, **Fn + Backslash** (above Enter) cycles effects and **Fn + Enter** changes hue. You can also select **GPT-T9** in [Lighting Studio](https://extremecodetv.github.io/rainy75-predict/). Wait for the Bluetooth connection animation to finish before enabling predictions. Both Shift presses reach the host.
 - The [worker](../src/adapter.c) initializes on the first eligible key. [Session state](../src/session.c) tracks a 16-key queue and discards stale results. A full queue or an edit starts fresh context. The model processes up to 63 keys plus the start token. Its 33,280-byte KV cache lives in ILM.
 - The model sees letters, spaces and seven US punctuation keys that double as Russian letters. Shifted punctuation, navigation, shortcuts and digits clear the context. Layer, connection, endpoint, Bluetooth profile and pairing changes end a session. Direct host RGB and pairing code entry disable hints.
 - [Letter hints](../src/lighting.c) normally last 1.5 seconds. A visible [Tab offer](../src/tab.c) expires three seconds after the last letter. Modifiers, Caps Lock and other held keys block acceptance. A saved Studio binding can override the default Tab. Remapping keys can change where hints appear.

@@ -64,7 +64,7 @@ if [[ $(git rev-parse HEAD) != "$revision" ]]; then
     echo "Unexpected Rainy75 revision. Expected $revision. See docs/build.md for port selection." >&2
     exit 1
 fi
-git diff --exit-code HEAD -- zmk conf web/config/index.html
+git diff --exit-code HEAD -- zmk conf
 # The port applies local commits. Tree IDs stay stable across different commit dates.
 while read -r tree module; do
     if [[ $(git -C "$module" rev-parse 'HEAD^{tree}') != "$tree" ]]; then
@@ -81,7 +81,7 @@ mkdir -p "$out"
 python3 "$repo/scripts/prepare.py" --offline --zephyr "$ZEPHYR_BASE"
 port="$repo/.work/port"
 if (( rf24g )); then port+="-rf24g"; fi
-python3 "$repo/scripts/profile.py" "$root" "$port" --web "$out/rainy75-config.html"
+python3 "$repo/scripts/profile.py" "$root" "$port"
 python3 "$repo/scripts/keymap.py" "$root/zmk/boards/rainy75/rainy75.keymap" "$port/boards/rainy75/rainy75.keymap"
 
 west build -p -b rainy75 -d "$build" zmk-src/app -- \

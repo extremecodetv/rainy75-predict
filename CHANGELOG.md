@@ -12,7 +12,11 @@
 - A bundled 36 KB transformer with [training and evaluation tools](training/README.md).
 - [Firmware checks](docs/build.md) for RV32 QEMU, simulated USB and Bluetooth endpoints, dictionary lookup and memory limits.
 
+### Changed
+
+- Firmware builds now skip the legacy HTML configurator. The optional `scripts/profile.py --web` flag remains available.
+
 ### Fixed
 
 - Retry a failed USB key release when switching outputs during a completion. Stop sending the rest of the word.
-- Show the correct ANSI lighting shortcuts in the generated configurator.
+- Allow lighting previews to start while the connection tools are still loading.
