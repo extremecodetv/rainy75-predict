@@ -15,8 +15,9 @@ This experimental [ZMK](https://github.com/zmkfirmware/zmk) module targets the *
 1. Select the **GPT-T9** lighting effect.
    - **[Lighting Studio](https://extremecodetv.github.io/rainy75-predict/)** — Use Chrome or Edge to connect via USB or Bluetooth. Turn on lighting, select **GPT-T9** and click **Apply to keyboard**.
    - **On the keyboard** — Turn on the backlight with **Fn + Backspace** if needed. Hold **Fn** and tap **Backslash** (above Enter) until **G, P, T and 9** light up. Release **Fn** to see them pulse and fade.
-2. Hold **both Shift keys** together. Space flashes cyan when enabled and red when disabled. Hints turn off after 30 seconds of inactivity or a change of output.
-3. Type `see you tomo`. Release the keys and pause. On USB, tap **Tab** when it lights up to get `see you tomorrow`. Keep typing to dismiss the suggestion.
+2. Type `see you tomo`. Release the keys and pause. On USB, tap **Tab** when it lights up to get `see you tomorrow`. Keep typing to dismiss the suggestion.
+
+Hints start automatically with **GPT-T9**. Individual hints fade, but you can pause as long as you like and resume typing. Switching outputs clears the previous word. The next letter starts fresh predictions. To stop hints, choose another effect or turn off the backlight.
 
 | Selected output | Next-letter hints | Tab |
 | --- | --- | --- |
@@ -24,7 +25,7 @@ This experimental [ZMK](https://github.com/zmkfirmware/zmk) module targets the *
 | Bluetooth | Yes | Always works as regular Tab |
 | [2.4 GHz dongle](docs/build.md#24-ghz-dongle) (optional) | Yes | Always works as regular Tab |
 
-On the original build, **Fn + F4** toggles USB and Bluetooth. In the optional **`--rf24g`** build, **Fn + F4** toggles the stock Evision dongle and **Fn + Home** cycles USB → 2.4 GHz → Bluetooth. You can keep the cable plugged in for power while typing wirelessly. Other lighting effects support letter hints only.
+On the original build, **Fn + F4** toggles USB and Bluetooth. In the optional **`--rf24g`** build, **Fn + F4** toggles the stock Evision dongle and **Fn + Home** cycles USB → 2.4 GHz → Bluetooth. You can keep the cable plugged in for power while typing wirelessly.
 
 ## One model, two layouts
 

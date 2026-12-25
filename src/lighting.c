@@ -63,15 +63,8 @@ void rp_paint(struct rrgb *px, uint16_t n, uint8_t v, struct rp_frame frame) {
     if (!v || frame.mode == RP_DARK) {
         return;
     }
-    /* Real hints and the Shift toggle always take priority over the cue. */
+    /* The first prediction takes priority over the selection cue. */
     cue_left = 0;
-    if (frame.mode == RP_ON || frame.mode == RP_OFF) {
-        int led = rp_led(' ');
-        if (led >= 0 && led < n) {
-            px[led] = frame.mode == RP_ON ? (struct rrgb){0, v, v} : (struct rrgb){v, 0, 0};
-        }
-        return;
-    }
     for (uint16_t i = 0; i < n; ++i) {
         px[i].r >>= 3;
         px[i].g >>= 3;

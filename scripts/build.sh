@@ -98,7 +98,7 @@ objdump="$ZEPHYR_SDK_INSTALL_DIR/riscv64-zephyr-elf/bin/riscv64-zephyr-elf-objdu
 radio_calls=()
 if (( rf24g )); then radio_calls=(rp_rf_changed rp_usb_injecting); fi
 for target in rp_input rp_next ms_step rp_publish rp_complete rp_ru_lookup rp_offer rp_accept rp_take_offer \
-    rp_render_hints rp_profile_select rp_profile_draw rp_paint rrgb_overlay_bat_low_render "${radio_calls[@]}"; do
+    rp_lighting_changed rp_render_hints rp_profile_select rp_profile_draw rp_paint rrgb_overlay_bat_low_render "${radio_calls[@]}"; do
     grep -E "[[:space:]](jal|jalr|j)[[:space:]].*<$target>" "$build/disassembly.txt"
 done
 python3 "$repo/scripts/verify.py" "$build" "$out/build.log" --profile "$profile" "${verify_args[@]}" | tee "$out/memory.json"

@@ -42,7 +42,7 @@ python3 scripts/prepare.py --offline --engine /path/to/makes_sense/firmware \
     --words /path/to/words.bin --ru-words /path/to/ru_50k.txt
 ```
 
-The tests run on RV32 QEMU by default. For a host C compiler, use `bash scripts/test.sh ../rainy75-zmk --native`. The suites cover model predictions, all 31,049 Russian dictionary prefixes, the RGB overlay, session expiry, endpoint changes and HID reports. The adapter and Tab tests simulate USB and Bluetooth. Passing the dongle fork to the test script adds protocol, status LED and wireless output tests.
+The tests run on RV32 QEMU by default. For a host C compiler, use `bash scripts/test.sh ../rainy75-zmk --native`. The suites cover model predictions, all 31,049 Russian dictionary prefixes, the RGB overlay, hint and Tab offer expiry, endpoint changes and HID reports. The adapter and Tab tests simulate USB and Bluetooth. Passing the dongle fork to the test script adds protocol, status LED and wireless output tests.
 
 ## Build profiles
 
@@ -105,7 +105,7 @@ The script checks [the fork's patched trees](../scripts/trees-rf24g.lock) and st
 
 1. For first pairing, unplug the receiver. Hold **Fn + F4** for at least two seconds until F4 blinks green. Plug the receiver back in. Look for solid green on F4 while holding Fn. The keyboard saves the pairing locally. The image contains no factory pairing ID.
 2. Tap **Fn + F4** to toggle the dongle. **Fn + Home** cycles USB → 2.4 GHz → Bluetooth → USB, skipping unpaired outputs and unavailable USB. **Fn + F1–F3** select Bluetooth profiles. The dongle and Bluetooth share a radio.
-3. After switching outputs, hold **both Shift keys** again to enable hints. During pairing the status LEDs take priority. On either wireless output, Tab stays a regular key even with the USB cable attached.
+3. Keep **GPT-T9** selected and the backlight on. After switching outputs, type a letter to see fresh hints. During pairing the status LEDs take priority. On either wireless output, Tab stays a regular key even with the USB cable attached.
 
 Saved Studio bindings can override these shortcuts. To check a new build, test the dongle with the cable connected and disconnected, then return to USB and start a fresh word. A suggestion from the previous output should never carry over. See [hardware precautions](#hardware-precautions) before any trial.
 
@@ -117,9 +117,10 @@ The test profile disables sleep and uses manual confirmation. Review the inherit
 
 ## Behavior and limitations
 
-- On the default ANSI keymap, **Fn + Backslash** (above Enter) cycles effects and **Fn + Enter** changes hue. You can also select **GPT-T9** in [Lighting Studio](https://extremecodetv.github.io/rainy75-predict/). Wait for the Bluetooth connection animation to finish before enabling predictions. Both Shift presses reach the host.
+- On the default ANSI keymap, **Fn + Backslash** (above Enter) cycles effects, **Fn + Backspace** toggles the backlight and **Fn + Enter** changes hue. You can also select **GPT-T9** in [Lighting Studio](https://extremecodetv.github.io/rainy75-predict/).
+- Hints start automatically when you type with GPT-T9 and the backlight on. Pausing never disables the predictor. Choose another effect or turn off the backlight to stop predictions.
 - The [worker](../src/adapter.c) initializes on the first eligible key. [Session state](../src/session.c) tracks a 16-key queue and discards stale results. A full queue or an edit starts fresh context. The model processes up to 63 keys plus the start token. Its 33,280-byte KV cache lives in ILM.
-- The model sees letters, spaces and seven US punctuation keys that double as Russian letters. Shifted punctuation, navigation, shortcuts and digits clear the context. Layer, connection, endpoint, Bluetooth profile and pairing changes end a session. Direct host RGB and pairing code entry disable hints.
+- The model sees letters, spaces and seven US punctuation keys that double as Russian letters. Shifted punctuation, navigation, shortcuts and digits clear the context. Layer, connection, endpoint, Bluetooth profile and pairing changes also clear the context. Direct host RGB, pairing code entry and connection animations temporarily suppress hints.
 - [Letter hints](../src/lighting.c) normally last 1.5 seconds. A visible [Tab offer](../src/tab.c) expires three seconds after the last letter. Modifiers, Caps Lock and other held keys block acceptance. A saved Studio binding can override the default Tab. Remapping keys can change where hints appear.
 - Accepted suffixes use paired USB HID press and release reports. The keyboard never changes existing text or appends a space. Disconnecting during completion can leave a partial word.
 

@@ -2,7 +2,7 @@
 #include "lighting.h"
 #include "complete.h"
 
-enum { RP_IDLE_MS = 30000, RP_HINT_MS = 1500, RP_QUEUE = 16 };
+enum { RP_HINT_MS = 1500, RP_QUEUE = 16 };
 enum { RP_PAUSE_MS = 350, RP_TAB_MS = 3000, RP_FRAME_MS = 100, RP_PREFIX_MAX = 16 };
 
 /* All session operations run under the adapter's short lock. Time is uptime in ms. */
@@ -13,7 +13,7 @@ struct rp_session {
     uint8_t length, offered;
     bool shown;
     uint8_t head, count, shifts;
-    bool enabled;
+    bool has_context;
     struct rp_frame frame;
 };
 struct rp_job {
@@ -21,8 +21,7 @@ struct rp_job {
     char key;
 };
 
-void rp_stop(struct rp_session *s);
-bool rp_idle(struct rp_session *s, uint32_t now);
+bool rp_stop(struct rp_session *s);
 bool rp_input(struct rp_session *s, uint32_t hid, uint8_t mods, bool down, uint32_t now);
 struct rp_job rp_take(struct rp_session *s);
 bool rp_eligible(const struct rp_session *s, struct rp_job job, uint32_t now);

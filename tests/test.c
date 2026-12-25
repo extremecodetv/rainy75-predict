@@ -7,20 +7,9 @@
 
 void test_completion(void);
 
-static void enable(struct rp_session *s, uint32_t now) {
-    assert(!rp_input(s, 0xe1, 0, true, now));
-    assert(rp_input(s, 0xe5, 2, true, now));
-    assert(!rp_input(s, 0xe5, 0x22, true, now));
-    assert(!rp_input(s, 0xe1, 0, false, now));
-    assert(!rp_input(s, 0xe5, 0, false, now));
-    assert(s->enabled && rp_frame_get(s, now).mode == RP_ON);
-}
-
 static void test_session(void) {
     struct rp_session s = {0};
-    assert(!rp_input(&s, 4, 0, true, 0));
-    assert(!rp_take(&s).key);
-    enable(&s, 1);
+    assert(!rp_stop(&s));
     assert(rp_frame_get(&s, 601).mode == RP_DARK);
     assert(rp_input(&s, 4, 2, true, 800));
     assert(rp_input(&s, 5, 0, true, 810));
@@ -37,10 +26,9 @@ static void test_session(void) {
     assert(rp_input(&s, 0x2c, 0, true, 2401));
     b = rp_take(&s);
     assert(b.key == ' ');
-    rp_stop(&s); /* Simulate an endpoint or authentication event mid-inference. */
+    assert(rp_stop(&s)); /* Simulate an endpoint or authentication event mid-inference. */
     rp_publish(&s, b, hint, 2402);
-    assert(s.frame.mode == RP_DARK && !s.enabled);
-    enable(&s, 2403);
+    assert(s.frame.mode == RP_DARK && !s.has_context);
 
     assert(rp_input(&s, 4, 0, true, 2500));
     a = rp_take(&s);
@@ -54,20 +42,30 @@ static void test_session(void) {
     assert(rp_input(&s, 7, 0, true, 2700));
     assert(s.generation != epoch && rp_take(&s).key == 'd' && !rp_take(&s).key);
     assert(!rp_input(&s, 0xe5, 0, true, 2800));
-    assert(rp_input(&s, 0xe1, 0x20, true, 2800));
-    assert(!s.enabled && s.frame.mode == RP_OFF);
-    rp_stop(&s);
+    assert(!rp_input(&s, 0xe1, 0x20, true, 2800));
+    assert(!rp_input(&s, 0xe1, 0x22, true, 2800));
+    assert(s.shifts == 3 && s.frame.mode == RP_DARK && !strcmp(s.prefix, "d"));
+    assert(!rp_input(&s, 0xe1, 0, false, 2801));
+    assert(!rp_input(&s, 0xe5, 0, false, 2801));
+    assert(!s.shifts && rp_stop(&s));
+    /* A long pause across the 32-bit uptime wrap expires only the LEDs. */
     uint32_t start = UINT32_MAX - 100;
-    enable(&s, start);
-    assert(!rp_idle(&s, start + RP_IDLE_MS - 1));
-    assert(rp_idle(&s, start + RP_IDLE_MS) && !s.enabled);
+    assert(rp_input(&s, 4, 0, true, start));
+    a = rp_take(&s);
+    rp_publish(&s, a, hint, start);
+    assert(rp_render_frame(&s, start + 30000, false).mode == RP_DARK);
+    assert(s.frame.mode == RP_DARK && !strcmp(s.prefix, "a"));
+    assert(rp_input(&s, 5, 0, true, start + 60000));
+    b = rp_take(&s);
+    assert(a.generation == b.generation && b.key == 'b' && !strcmp(s.prefix, "ab"));
+    rp_publish(&s, b, hint, start + 60001);
+    assert(rp_frame_get(&s, start + 60002).mode == RP_PREDICTION);
 }
 
 static void test_offer(void) {
     uint32_t t = UINT32_MAX - 100;
     struct rp_session s = {0};
     struct rp_job job = {0};
-    enable(&s, t);
     rp_reset();
     for (const char *p = "see you tomo"; *p; ++p) {
         assert(rp_input(&s, rp_key_hid(*p), 0, true, t));
@@ -106,6 +104,8 @@ static void test_offer(void) {
     assert(rp_render_frame(&copy, deadline - 1, true).tab);
     assert(!rp_take_offer(&copy, out, deadline));
     assert(rp_frame_get(&copy, deadline).mode == RP_DARK);
+    assert(!rp_render_frame(&copy, deadline, true).tab);
+    assert(!copy.shown && !copy.offered && !copy.suffix[0] && !strcmp(copy.prefix, "tomo"));
     const unsigned cancel[] = {4, 0x2c, 0x2a, 0x29, 0xe0, 0xe1, 0x2b, 0x28, 0x33, 0x37};
     for (unsigned i = 0; i < sizeof cancel / sizeof *cancel; ++i) {
         copy = s;
@@ -117,7 +117,7 @@ static void test_offer(void) {
     rp_stop(&copy);
     assert(!rp_take_offer(&copy, out, t) && !copy.prefix[0] && !copy.suffix[0]);
     assert(rp_take_offer(&s, out, t + 10) == 4 && !strcmp(out, "rrow"));
-    assert(!rp_take_offer(&s, out, t + 11) && s.enabled && !s.length);
+    assert(!rp_take_offer(&s, out, t + 11) && !s.has_context && !s.length);
     assert(!rp_offer(&s, job, suffix, n, t + 12));
     printf("Offer: see you tomo + Tab -> see you tomo%s\n", out);
 
@@ -133,7 +133,6 @@ static void test_ru_offer(void) {
     struct rp_session s = {0};
     struct rp_job job = {0};
     uint32_t t = 0;
-    enable(&s, t);
     rp_reset();
     for (const char *p = "rjvgm"; *p; ++p) {
         t += 50;
@@ -159,7 +158,6 @@ static void test_keys(void) {
     static const uint8_t symbol[] = {15, 13, 14, 3, 10, 12, 11};
     static const uint8_t led[] = {15, 41, 42, 55, 56, 67, 68};
     struct rp_session s = {0};
-    enable(&s, 0);
     for (unsigned i = 0; i < sizeof hid; ++i) {
         assert(rp_key_hid(keys[i]) == hid[i] && rp_key_from_hid(hid[i]) == keys[i]);
         assert(rp_symbol(keys[i]) == symbol[i] && rp_key_from_symbol(symbol[i]) == keys[i]);
@@ -201,16 +199,10 @@ static void test_map(void) {
     assert(rp_led('a') == 46 && rp_led('z') == 60 && rp_led(' ') == 75);
     assert(rp_led('!') == -1);
     struct rrgb px[81] = {{0}};
-    struct rp_frame frame = {.mode = RP_ON};
-    rp_paint(px, 81, 120, frame);
-    assert(px[75].b == 120 && px[75].g == 120);
-    frame.mode = RP_OFF;
-    rp_paint(px, 81, 120, frame);
-    assert(px[75].r == 120 && px[75].g == 0);
-    frame = (struct rp_frame){RP_PREDICTION, {{'e', 'i', 'g'}}, true};
+    struct rp_frame frame = {RP_PREDICTION, {{'e', 'i', 'g'}}, true};
     rp_paint(px, 81, 120, frame);
     assert(px[33].g == 120 && px[38].r == 120 && px[50].b == 120);
-    assert(px[75].r == 15);
+    assert(!px[75].r && !px[75].g && !px[75].b);
     assert(rp_led('\t') == 30 && px[30].g == 120 && px[30].b == 120);
     rp_paint(px, 1, 60, frame);
     assert(px[33].g == 120);
@@ -218,7 +210,6 @@ static void test_map(void) {
 
 static struct rp_hint replay(const char *text) {
     struct rp_session s = {0};
-    enable(&s, 0);
     rp_reset();
     for (const char *p = text; *p; ++p) {
         uint32_t code = rp_key_hid(*p);

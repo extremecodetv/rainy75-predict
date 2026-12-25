@@ -20,7 +20,7 @@ static void check_cue(uint8_t v) {
     assert(px[40].r == v && px[40].g == v/2); /* P */
     assert(px[35].r == v/2 && px[35].b == v); /* T */
     assert(px[24].g == v && px[24].b == v);   /* 9 */
-    assert(!px[30].g && !px[75].g);           /* No fake Tab or Shift confirmation. */
+    assert(!px[30].g && !px[75].g);           /* Tab and Space stay dark. */
 }
 
 int main(void) {
@@ -59,7 +59,7 @@ int main(void) {
     check_cue(0);
     draw(true, 16);
     check_cue(16);
-    rp_paint(px, 83, 16, (struct rp_frame){.mode = RP_ON});
+    rp_paint(px, 83, 16, (struct rp_frame){.mode = RP_PREDICTION, .hint = {{'a', 'b', 'c'}}});
     draw(true, 16);
     check_cue(0);
     draw(false, 32);
