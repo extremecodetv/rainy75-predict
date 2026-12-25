@@ -39,6 +39,15 @@ static int layer, mods, nohid, status, pairing;
 static const char *offer;
 static unsigned attempts, count, fail, repeat, switch_at, events;
 static unsigned char reports[2 * RP_SUFFIX_MAX + 2];
+#ifdef CONFIG_RAINY75_RF_24G
+typedef int atomic_t;
+#define atomic_get(x) (*(x))
+#define atomic_set(x, v) (*(x) = (v))
+static bool radio;
+static unsigned radio_at;
+bool rf24g_is_enabled(void) { return radio; }
+bool rp_usb_injecting(void);
+#endif
 
 unsigned rp_accept(char *out) {
     ++attempts;
@@ -51,6 +60,9 @@ unsigned rp_accept(char *out) {
 }
 
 static int zmk_hid_keyboard_press(zmk_key_t key) {
+#ifdef CONFIG_RAINY75_RF_24G
+    CHECK(rp_usb_injecting() && !radio);
+#endif
     CHECK(!report.body.keys[0]);
     report.body.keys[0] = key;
     return 0;
@@ -67,6 +79,10 @@ static int zmk_usb_hid_send_keyboard_report(void) {
     /* A USB release may finish after a switch, but no new letter may start. */
     CHECK(endpoint.transport == ZMK_TRANSPORT_USB || !report.body.keys[0]);
     reports[count++] = report.body.keys[0];
+#ifdef CONFIG_RAINY75_RF_24G
+    CHECK(rp_usb_injecting());
+    if (count == radio_at) radio = true;
+#endif
     if (count == switch_at) {
         endpoint.transport = ZMK_TRANSPORT_BLE;
     }
@@ -87,6 +103,9 @@ static void press(unsigned position, const char *suggestion) {
     offer = suggestion;
     struct zmk_behavior_binding_event event = {position, 45};
     CHECK(tab_api.binding_pressed(NULL, event) == ZMK_BEHAVIOR_OPAQUE);
+#ifdef CONFIG_RAINY75_RF_24G
+    CHECK(!rp_usb_injecting());
+#endif
 }
 
 static void release(unsigned position) {
@@ -130,9 +149,44 @@ static void test_ble_tab(void) {
         fallback(30, "b", 0);
         endpoint.transport = ZMK_TRANSPORT_USB;
     }
+    switch_at = 1;
+    fail = 2;
+    accept_word("ab", 3);
+    CHECK(endpoint.transport == ZMK_TRANSPORT_BLE && reports[0] == 4 && !reports[1] && !reports[2]);
+    switch_at = fail = 0;
+    endpoint.transport = ZMK_TRANSPORT_USB;
     accept_word("tn", 4);
     CHECK(!memcmp(reports, (unsigned char[]){23, 0, 17, 0}, 4));
 }
+
+#ifdef CONFIG_RAINY75_RF_24G
+static void test_rf_tab(void) {
+    /* The driver can own the report while ZMK still selects USB. */
+    radio = true;
+    fallback(30, "rrow", 0);
+    press(30, ".nth");
+    CHECK(events == 1 && count == 0 && attempts == 0);
+    radio = false;
+    release(30);
+    CHECK(events == 2 && count == 0 && attempts == 0);
+
+    for (unsigned i = 1; i <= 2; ++i) {
+        radio_at = i;
+        accept_word("ab", 2);
+        CHECK(radio && reports[0] == 4 && !reports[1]);
+        radio_at = 0;
+        fallback(30, "b", 0);
+        radio = false;
+    }
+    radio_at = 1;
+    fail = 2;
+    accept_word("ab", 3);
+    CHECK(radio && reports[0] == 4 && !reports[1] && !reports[2]);
+    radio_at = fail = 0;
+    radio = false;
+    accept_word("tn", 4);
+}
+#endif
 
 int main(void) {
     fallback(30, "", 1);
@@ -174,6 +228,9 @@ int main(void) {
     CHECK(!reports[1] && !reports[2]);
     fail = repeat = 0;
     test_ble_tab();
+#ifdef CONFIG_RAINY75_RF_24G
+    test_rf_tab();
+#endif
     puts("Tab behavior passed (mock HID)");
     return 0;
 }

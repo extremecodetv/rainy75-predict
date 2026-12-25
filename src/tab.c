@@ -13,6 +13,10 @@
 #include "complete.h"
 #include "keys.h"
 #include "tab.h"
+#ifdef CONFIG_RAINY75_RF_24G
+#include <zephyr/sys/atomic.h>
+#include "rf_24g/zmk_24g.h"
+#endif
 
 #if DT_HAS_COMPAT_STATUS_OKAY(DT_DRV_COMPAT)
 
@@ -20,12 +24,19 @@
 enum { TAB_POSITION = 30 };
 static bool consumed;
 
-static bool ready(void) {
+#ifdef CONFIG_RAINY75_RF_24G
+/* The RF driver polls the shared HID report even without key events. Never
+ * let it sample a synthetic USB press if the route changes mid-suffix. */
+static atomic_t injecting;
+
+bool rp_usb_injecting(void) {
+    return atomic_get(&injecting) != 0;
+}
+#endif
+
+static bool usb_idle(void) {
     const struct zmk_hid_keyboard_report_body *body = &zmk_hid_get_keyboard_report()->body;
-    if (zmk_keymap_highest_layer_active() != 0 || zmk_hid_get_explicit_mods() ||
-        body->modifiers || zmk_endpoint_get_selected().transport != ZMK_TRANSPORT_USB ||
-        !zmk_usb_is_hid_ready() || zmk_usb_get_status() == USB_DC_SUSPEND ||
-        zmk_ble_passkey_entry_active()) {
+    if (body->modifiers || !zmk_usb_is_hid_ready() || zmk_usb_get_status() == USB_DC_SUSPEND) {
         return false;
     }
     /* A held key could be one of the letters we would subsequently release.
@@ -36,6 +47,15 @@ static bool ready(void) {
         }
     }
     return true;
+}
+
+static bool ready(void) {
+#ifdef CONFIG_RAINY75_RF_24G
+    if (rf24g_is_enabled()) return false;
+#endif
+    return zmk_keymap_highest_layer_active() == 0 && !zmk_hid_get_explicit_mods() &&
+           zmk_endpoint_get_selected().transport == ZMK_TRANSPORT_USB &&
+           !zmk_ble_passkey_entry_active() && usb_idle();
 }
 
 static bool complete(void) {
@@ -53,20 +73,26 @@ static bool complete(void) {
     /* Stay on the keymap thread. ZMK's USB driver paces interrupt transfers.
      * Direct HID reports never feed synthetic letters back to the predictor,
      * and cannot be rerouted to Bluetooth if the selected endpoint changes. */
+#ifdef CONFIG_RAINY75_RF_24G
+    atomic_set(&injecting, 1);
+#endif
     for (unsigned i = 0; i < n && ready(); ++i) {
         zmk_key_t key = rp_key_hid(suffix[i]);
         zmk_hid_keyboard_press(key);
         int down = zmk_usb_hid_send_keyboard_report();
         zmk_hid_keyboard_release(key);
         int up = zmk_usb_hid_send_keyboard_report();
-        if (up && ready()) {
-            /* A missed release must not leave the host repeating the letter. */
+        if (up && usb_idle()) {
+            /* Retry the empty USB report even if the output switched mid-key. */
             up = zmk_usb_hid_send_keyboard_report();
         }
         if (down || up) {
             break;
         }
     }
+#ifdef CONFIG_RAINY75_RF_24G
+    atomic_set(&injecting, 0);
+#endif
     /* Never move focus after a partial completion or transport failure. */
     return true;
 }

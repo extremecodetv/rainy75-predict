@@ -20,8 +20,9 @@ This experimental [ZMK](https://github.com/zmkfirmware/zmk) module targets the *
 | --- | --- | --- |
 | USB | Yes | Accepts a visible offer on GPT-T9 |
 | Bluetooth | Yes | Always works as regular Tab |
+| [2.4 GHz dongle](docs/build.md#24-ghz-dongle) (optional) | Yes | Always works as regular Tab |
 
-**Fn + F4** toggles the preferred output. The selected ZMK endpoint controls the behavior even if a cable is plugged in. Other lighting effects support letter hints only.
+On the original build, **Fn + F4** toggles USB and Bluetooth. In the optional **`--rf24g`** build, **Fn + F4** toggles the stock Evision dongle and **Fn + Home** cycles USB → 2.4 GHz → Bluetooth. You can keep the cable plugged in for power while typing wirelessly. Other lighting effects support letter hints only.
 
 ## One model, two layouts
 
@@ -50,7 +51,7 @@ Use a fresh output directory for each run. See the [full 24,000-step recipe](tra
 
 The [compact build](docs/build.md#build-profiles) frees **20,636 bytes of flash** by reducing firmware diagnostics. Use `--profile compact-ram` to also shrink the log buffer. Both keep the full model and both dictionaries. The default `standard` build preserves the original logging settings.
 
-USB hints and completion worked on the board. The Bluetooth build booted on hardware, with radio behavior still to verify. See [measurements and test coverage](docs/benchmarks.md) for the memory budget and emulator results.
+USB hints and completion worked on the board. The Bluetooth build booted on hardware. The optional dongle build has passed offline checks only. Both wireless modes still need a physical typing test. See [measurements and test coverage](docs/benchmarks.md).
 
 > [!WARNING]
 > This is a development build with sleep disabled and manual MCUboot confirmation. Read the [hardware precautions](docs/build.md#hardware-precautions) before any trial. The predictor runs locally and keeps no typing log, but it cannot recognize password fields. The LEDs can reveal clues about your input.

@@ -17,34 +17,62 @@
 #include "overlay.h"
 #include "session.h"
 #include "tab.h"
+#ifdef CONFIG_RAINY75_RF_24G
+#include "rf_24g/zmk_24g.h"
+#endif
 
 static struct rp_session session;
 static struct k_spinlock lock;
 static K_SEM_DEFINE(wake, 0, 1);
 static atomic_t failed;
 
+#ifdef CONFIG_RAINY75_RF_24G
+static atomic_t rf_state;
+
+/* The dongle takes over HID without changing ZMK's selected endpoint. The
+ * staged driver calls this on mode changes, including pairing and re-pairing. */
+void rp_rf_changed(uint8_t state) {
+    k_spinlock_key_t key = k_spin_lock(&lock);
+    bool signal = session.enabled;
+    rp_stop(&session);
+    atomic_set(&rf_state, state);
+    k_spin_unlock(&lock, key);
+    if (signal) k_sem_give(&wake);
+}
+#endif
+
 static bool gpt_t9(void) {
     const char *name = rrgb_effect_name(rrgb_param_get(RRGB_P_EFFECT));
     return name && strcmp(name, "gpt-t9") == 0;
 }
 
-/* ZMK selects a connected endpoint. A cable can power the keyboard while
- * typing over BLE, so never use the presence of a USB host as the route. */
-static enum zmk_transport hint_transport(void) {
+enum rp_hint_mode { RP_NO_HINTS, RP_USB_COMPLETION, RP_LETTERS_ONLY };
+
+/* A cable can power the keyboard while it types wirelessly. */
+static enum rp_hint_mode hint_mode(void) {
     if (atomic_get(&failed) || zmk_ble_passkey_entry_active() || rrgb_host_active() ||
-        !rrgb_param_get(RRGB_P_ON)) return ZMK_TRANSPORT_NONE;
+        !rrgb_param_get(RRGB_P_ON)) return RP_NO_HINTS;
+
+#ifdef CONFIG_RAINY75_RF_24G
+    /* Block both directions of a handover until the driver reports its state. */
+    int state = atomic_get(&rf_state);
+    if (rf24g_is_enabled()) {
+        return state == RRGB_RF24G_ACTIVE ? RP_LETTERS_ONLY : RP_NO_HINTS;
+    }
+    if (state != RRGB_RF24G_OFF) return RP_NO_HINTS;
+#endif
 
     struct zmk_endpoint_instance ep = zmk_endpoint_get_selected();
     if (ep.transport == ZMK_TRANSPORT_BLE &&
-        ep.ble.profile_index == zmk_ble_active_profile_index()) return ZMK_TRANSPORT_BLE;
+        ep.ble.profile_index == zmk_ble_active_profile_index()) return RP_LETTERS_ONLY;
     if (ep.transport == ZMK_TRANSPORT_USB && zmk_usb_is_hid_ready() &&
-        zmk_usb_get_status() != USB_DC_SUSPEND) return ZMK_TRANSPORT_USB;
-    return ZMK_TRANSPORT_NONE;
+        zmk_usb_get_status() != USB_DC_SUSPEND) return RP_USB_COMPLETION;
+    return RP_NO_HINTS;
 }
 
 static int observe(const zmk_event_t *eh) {
     const struct zmk_keycode_state_changed *k = as_zmk_keycode_state_changed(eh);
-    bool allow = k && hint_transport() != ZMK_TRANSPORT_NONE &&
+    bool allow = k && hint_mode() != RP_NO_HINTS &&
                  rrgb_overlay_key_reactive(0, rrgb_now());
     uint8_t mods = allow ? zmk_hid_get_explicit_mods() | k->implicit_modifiers |
                            k->explicit_modifiers : 0;
@@ -72,7 +100,7 @@ ZMK_SUBSCRIPTION(rp_events, zmk_ble_active_profile_changed);
 ZMK_SUBSCRIPTION(rp_events, zmk_ble_auth_state_changed);
 
 static bool can_offer(void) {
-    return hint_transport() == ZMK_TRANSPORT_USB && gpt_t9() && rrgb_param_get(RRGB_P_VAL) &&
+    return hint_mode() == RP_USB_COMPLETION && gpt_t9() && rrgb_param_get(RRGB_P_VAL) &&
            !(zmk_hid_indicators_get_current_profile() & BIT(HID_USAGE_LED_CAPS_LOCK - 1)) &&
            rrgb_overlay_key_reactive(0, rrgb_now());
 }
@@ -176,7 +204,7 @@ void rp_render_hints(struct rrgb *px, uint16_t n, uint32_t tick, uint8_t brightn
     k_spinlock_key_t key = k_spin_lock(&lock);
     bool active = session.frame.mode != RP_DARK;
     k_spin_unlock(&lock, key);
-    if (!active || hint_transport() == ZMK_TRANSPORT_NONE) return;
+    if (!active || hint_mode() == RP_NO_HINTS) return;
     bool show_tab = can_offer();
     key = k_spin_lock(&lock);
     struct rp_frame frame = rp_render_frame(&session, k_uptime_get_32(), show_tab);

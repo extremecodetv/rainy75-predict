@@ -5,13 +5,15 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 root=$(cd "${1:?Usage: bash scripts/test.sh /path/to/rainy75-zmk [--native]}" && pwd)
 cd "$repo"
 python3 scripts/prepare.py --offline
-python3 scripts/profile.py "$root" .work/port
-rgb=.work/port/src/rainy_rgb
+port=.work/port
+if [[ -f $root/zmk/src/rf_24g/zmk_24g.h ]]; then port+="-rf24g"; fi
+python3 scripts/profile.py "$root" "$port"
+rgb="$port/src/rainy_rgb"
 gen=.work/generated
 mock=.work/tab-mock
-mkdir -p "$mock"/{zephyr,drivers,zmk/events}
+mkdir -p "$mock"/{zephyr/sys,drivers,zmk/events}
 # Tests provide in-memory Zephyr and ZMK interfaces for the production adapters.
-for h in zephyr/{device,kernel} drivers/behavior zmk/{behavior,ble,endpoints,event_manager,hid,hid_indicators,keymap,usb,usb_hid} \
+for h in zephyr/{device,kernel,sys/atomic} drivers/behavior zmk/{behavior,ble,endpoints,event_manager,hid,hid_indicators,keymap,usb,usb_hid} \
     zmk/events/{ble_active_profile,ble_auth_state,endpoint,keycode_state,layer_state,usb_conn_state}_changed; do
     touch "$mock/$h.h"
 done
@@ -46,6 +48,16 @@ run_test() {
 run_test test_tab -Wno-unused-parameter -I"$mock" -Isrc tests/tab.c
 run_test test_adapter -Wno-unused-parameter -I"$mock" -Isrc -I"$rgb" tests/adapter.c \
     src/{session,lighting}.c "$rgb/led_map.c"
+if [[ -f $root/zmk/src/rf_24g/zmk_24g.h ]]; then
+    rf="$port/src/rf_24g"
+    radio=(-DCONFIG_RAINY75_RF_24G=1 -I"$port/src")
+    run_test test_tab_rf24g "${radio[@]}" -Wno-unused-parameter -I"$mock" -Isrc tests/tab.c
+    run_test test_adapter_rf24g "${radio[@]}" -Wno-unused-parameter -I"$mock" -Isrc -I"$rgb" \
+        tests/adapter.c src/{session,lighting}.c "$rgb/led_map.c"
+    run_test test_proto_rf24g "$rf/tests/test_proto.c" "$rf/proto.c"
+    run_test test_overlay_rf24g "${radio[@]}" "$rgb/tests/test_overlay.c" \
+        "$rgb"/{color,effects,led_map,overlay,ble_status,lighting}.c
+fi
 python3 tests/ruwords.py .work/cache/ru_50k.txt "$gen/ru_reference.h"
 run_test test_ruwords -Isrc -I"$gen" tests/ruwords.c src/ruwords.c "$gen/assets.c"
 run_test test -Isrc -I"$gen" -I"$rgb" tests/{test,completion}.c src/{predict,session,lighting,complete,ruwords}.c \

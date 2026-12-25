@@ -38,7 +38,7 @@ def verify_image(image, raw):
             "unexpected MCUboot TLV, digest or trailer")
 
 
-def verify_elf(elf, image, ilm_used):
+def verify_elf(elf, image, ilm_used, rf24g):
     kv = elf.get_section_by_name(".ms_kv")
     require(kv is not None and kv["sh_type"] == "SHT_NOBITS" and kv["sh_size"] == 33280
             and kv["sh_addr"] + kv["sh_size"] <= ilm_used and kv["sh_addr"] % 8 == 0,
@@ -54,6 +54,14 @@ def verify_elf(elf, image, ilm_used):
     symbol("rp_render_hints")
     symbol("ms_step")
     symbol("fx_gpt_t9")
+    if rf24g:
+        for name in ("rp_rf_changed", "rp_usb_injecting", "rf24g_is_enabled",
+                     "rf24g_radio_enter", "rf24g_begin_pairing",
+                     "rf24g_cycle_output", "__wrap_zmk_endpoint_send_report",
+                     "__wrap_zmk_endpoint_set_preferred_transport"):
+            symbol(name)
+    else:
+        require(not table.get_symbol_by_name("rf24g_is_enabled"), "unexpected dongle driver")
     require(b"gpt-t9\0" in image, "missing profile name")
     require(not any(s.name.startswith(("ms_guard", "kb_guard", "kb_correct"))
                     for s in table.iter_symbols()), "unexpected guard or correction code")
@@ -86,6 +94,7 @@ def main():
     parser.add_argument("build_dir", type=Path)
     parser.add_argument("build_log", type=Path)
     parser.add_argument("--profile", choices=PROFILES, default="standard")
+    parser.add_argument("--rf24g", action="store_true")
     args = parser.parse_args()
     app = args.build_dir / "zephyr"
     config = set((app / ".config").read_text().splitlines())
@@ -102,9 +111,21 @@ def main():
         require(f"CONFIG_{key}={size}" in config, f"{args.profile} requires {key}={size}")
     for key in ("RAINY75_SLEEP", "ZMK_SLEEP"):
         require(f"CONFIG_{key}=y" not in config, f"{key} must be disabled")
-    require("-DRAINY75_ANSI" in (args.build_dir / "CMakeCache.txt").read_text(), "ANSI keymap")
+    cache = (args.build_dir / "CMakeCache.txt").read_text()
+    require("-DRAINY75_ANSI" in cache and "-DSK75_BOARD" not in cache, "Rainy75 ANSI keymap")
+    require(("CONFIG_RAINY75_RF_24G=y" in config) == args.rf24g and
+            ("-DRAINY75_RF24G" in cache) == args.rf24g, "wrong 2.4 GHz build variant")
+    if args.rf24g:
+        require("CONFIG_RAINY75_RF_24G_DEFAULT_PAIR_ID=0x0" in config, "expected runtime pairing")
     dts = (app / "zephyr.dts").read_text()
     require("reg = < 0x10000 0x70000 >" in dts, "unexpected slot")
+    if args.rf24g:
+        fn = re.findall(r"bindings\s*=\s*<([^>]*&rf_24g\b[^>]*)>", dts)
+        keys = [k.split() for k in fn[0].split("&")[1:]] if len(fn) == 1 else []
+        require('compatible = "rainy,behavior-rf-24g"' in dts and
+                'compatible = "rainy,behavior-outputs-24g"' in dts and
+                len(keys) > 14 and keys[4] == ["rf_24g"] and keys[14] == ["out", "0x0"],
+                "expected dongle pairing on Fn+F4 and output cycle on Fn+Home")
     bindings = re.findall(r"bindings\s*=\s*<([^>]*&rp_tab\b[^>]*)>", dts)
     require('compatible = "rainy,behavior-predict-tab"' in dts and len(bindings) == 1 and
             dts.count("&rp_tab") == 1 and bindings[0].split("&rp_tab")[0].count("&") == 30,
@@ -124,9 +145,10 @@ def main():
     require(len(raw) == regions["ROM"]["used"], "linker log and binary sizes differ")
     verify_image(image, raw)
     with (app / "zmk.elf").open("rb") as stream:
-        model = verify_elf(ELFFile(stream), image, regions["RAM_ILM"]["used"])
+        model = verify_elf(ELFFile(stream), image, regions["RAM_ILM"]["used"], args.rf24g)
     print(json.dumps({
-        "profile": args.profile, "log_level": level, "log_buffer_bytes": buffer_size,
+        "profile": args.profile, "rf24g": args.rf24g,
+        "log_level": level, "log_buffer_bytes": buffer_size,
         "unit": "bytes", "regions": regions, "image_size": len(image),
         "image_sha256": hashlib.sha256(image).hexdigest(),
         "image_limit": IMAGE_LIMIT, "free_for_growth": IMAGE_LIMIT - len(image),

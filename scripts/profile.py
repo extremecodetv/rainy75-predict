@@ -59,12 +59,48 @@ def effects_test(text):
     }""")
 
 
+def dongle(text):
+    # The fork can leave the ZMK endpoint on USB while its radio owns the output.
+    anchor = "static void update_rgb_status(void)"
+    text = replace_once(text, anchor, """\
+extern void rp_rf_changed(uint8_t state);
+extern bool rp_usb_injecting(void);
+
+""" + anchor)
+    status = "\trrgb_overlay_set_rf24g(st, rrgb_now());"
+    text = replace_once(text, status, "\trp_rf_changed(st);\n" + status)
+    # The 1 ms RF poller reads the same HID buffer as USB. Keep an outstanding
+    # resync request for the next tick if a USB press/release is in progress.
+    sync = """\
+static void rf24g_sync_hid_reports(bool force_resync)
+{
+\tif (!g_enabled || g_state.mode != RF24G_MODE_NORMAL) {
+\t\treturn;
+\t}
+"""
+    return replace_once(text, sync, sync + """\
+\tif (rp_usb_injecting()) {
+\t\tif (force_resync) {
+\t\t\tg_state.resync_needed = true;
+\t\t}
+\t\treturn;
+\t}
+""")
+
+
 def configurator(text):
+    # Both pinned pages describe the ISO layer. The ANSI effect key sits above Enter.
+    text = text.replace("Fn+Enter", "Fn+Backslash")
+    text = replace_once(text, "Fn + the # key left of Enter", "Fn+Enter")
+    if 'key: "rf24g.active"' in text:
+        text = replace_once(text,
+                            "Send keys over the 2.4 GHz USB dongle (Fn+F4). Turns off when switching to USB or Bluetooth.",
+                            "Fn+F4 toggles the dongle. Fn+Home cycles through available outputs.")
     # The upstream UI hides names it does not recognize, even on live devices.
     text = replace_once(text, '"heatmap", "speedcolour"];', '"heatmap", "speedcolour", "gpt-t9"];')
     anchor = '    walker: ["Walker (diagnostic)",'
     return replace_once(text, anchor,
-                        '    "gpt-t9": ["GPT-T9", "Dark background with prediction and status lights."],\n'
+                        '    "gpt-t9": ["GPT-T9", "Hold both Shift keys for letter hints. Tab completion requires USB."],\n'
                         + anchor)
 
 
@@ -91,6 +127,9 @@ def main():
     for rel, transform in ((rgb / "engine.c", engine), (rgb / "effects.c", effects),
                            (rgb / "tests/test_effects.c", effects_test)):
         patched[rel] = transform((source / rel).read_text(encoding="utf-8"))
+    radio = Path("src/rf_24g/zmk_24g.c")
+    if (source / radio).is_file():
+        patched[radio] = dongle((source / radio).read_text(encoding="utf-8"))
     if web:
         if root in web.parents or target in web.parents or web.suffix != ".html":
             parser.error("Write the HTML file outside both module trees.")
