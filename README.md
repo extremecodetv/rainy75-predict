@@ -1,6 +1,6 @@
 # Rainy75 Predict
 
-A 36 KB transformer runs on the **Wobkey Rainy 75 Pro** and lights up the three letters you're most likely to type next. It works in English and Russian. On USB, tap a glowing **Tab** to finish a word.
+GPT-T9 is a **36 KB bilingual transformer** that runs on the **Wobkey Rainy 75 Pro**. For this experiment, we trained one model from scratch on **English and Russian** word lists. It lights up the three most likely next keys. On USB, tap a glowing **Tab** to finish a word.
 
 ![Animated Rainy 75 Pro showing R, U and N after “see you tomo”, then adding “rrow” when Tab is pressed](docs/rainy75.gif)
 
@@ -27,7 +27,24 @@ This experimental [ZMK](https://github.com/zmkfirmware/zmk) module targets the *
 
 The keyboard sees physical keys. The OS decides which characters they produce. With the standard Russian layout active, press the keys labelled `G H B D` on a US keyboard. The model predicts **T, K, S**. On USB, accepting the offer sends **T** and **N** to finish the Russian greeting. With US English active, the same six keystrokes produce `ghbdtn`.
 
-The [model](models/switch25.bin) learned spelling patterns from English and Russian word lists. It gets no layout signal and can guess wrong. A separate [dictionary search](src/complete.c) skips ambiguous prefixes and ranks possible endings after a 350 ms pause.
+The [model](models/switch25.bin) gets no layout signal and can guess wrong. A separate [dictionary search](src/complete.c) skips ambiguous prefixes and ranks possible endings after a 350 ms pause.
+
+## Train your own model
+
+Try a short CPU run with Python 3, PyTorch and NumPy. Run these commands from the repository root. The first and last steps download public data on first use. You can leave the keyboard unplugged.
+
+```sh
+python3 training/frequency.py --source .work/open-words --download \
+    --out .work/quickstart --power .55 --switch-rate .25 --rows 1024
+python3 training/train.py --data .work/quickstart --out artifacts/quickstart \
+    --steps 100 --batch 64 --lr .003 --device cpu
+python3 training/evaluate.py --model artifacts/quickstart/model.bin \
+    --download --out artifacts/quickstart
+```
+
+In `artifacts/quickstart/`, open `evaluation.json` and compare `top3` for `en_ud` and `ru_ud`. That's how often one of the three LEDs would have matched the next letter. The 100 steps just check the pipeline. The firmware still uses the bundled weights.
+
+Use a fresh output directory for each run. See the [full 24,000-step recipe](training/README.md#train-from-scratch) to reproduce the experiment or [adapt it to another language pair](training/README.md#try-another-language-pair).
 
 ## Hardware status
 
