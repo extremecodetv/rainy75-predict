@@ -23,6 +23,22 @@ extern void rp_render_hints(struct rrgb *, uint16_t, uint32_t, uint8_t);
                         "        rp_render_hints(pixels, RRGB_N, rt.tick, tint_v);\n" + battery)
 
 
+def overlay(text):
+    # Fn clears the effect layer while the user cycles profiles. Draw the cue
+    # after that clear, before Caps Lock, battery, BLE and radio indicators.
+    anchor = "void rrgb_overlay_render(struct rrgb *px, uint16_t n, uint32_t tick, uint8_t tint_v) {"
+    text = replace_once(text, anchor, """\
+extern void rp_profile_draw(struct rrgb *, uint16_t, uint8_t, bool);
+
+""" + anchor)
+    caps = "    /* 2. CapsLock (ind.caps_style, ind.caps_color):"
+    return replace_once(text, caps, """\
+    if (tint_v && !rrgb_overlay_suppress_effect(tick)) {
+        rp_profile_draw(px, n, tint_v, s_fn);
+    }
+""" + caps)
+
+
 def effects(text):
     registry = "const struct rrgb_effect rrgb_effects[] = {"
     text = replace_once(text, registry, """\
@@ -125,6 +141,7 @@ def main():
     rgb = Path("src/rainy_rgb")
     patched = {}
     for rel, transform in ((rgb / "engine.c", engine), (rgb / "effects.c", effects),
+                           (rgb / "overlay.c", overlay),
                            (rgb / "tests/test_effects.c", effects_test)):
         patched[rel] = transform((source / rel).read_text(encoding="utf-8"))
     radio = Path("src/rf_24g/zmk_24g.c")

@@ -16,7 +16,7 @@ The stock 2.4 GHz receiver does not expose the settings service. You can connect
 
 ## Change effects
 
-1. Choose an effect. Drag the sliders to preview it. Controls that do not affect the current preview are disabled.
+1. Choose an effect. Drag the sliders to preview it. Controls that do not affect the current preview are disabled. The GPT-T9 preview starts with a brief pulse on G, P, T and 9, then loops through simulated typing. Earlier firmware builds skip the pulse on the physical board.
 2. **Startup & cycle** lets you choose the power-on effect and reorder the list used by **Fn + Backslash**. **Done** updates the preview.
 3. **Apply to keyboard** sends only edited settings and reads them back. Each setting is an independent write. If interrupted, reconnect and check what was saved. **Revert** discards local edits. To reload after using hardware shortcuts, click the connection button and **Reload settings**.
 

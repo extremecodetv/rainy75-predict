@@ -21,10 +21,50 @@ int rp_led(char key) {
     return -1;
 }
 
+static struct rrgb rank_color(unsigned rank, uint8_t v) {
+    if (rank == 0) return (struct rrgb){0, v, v/3};
+    if (rank == 1) return (struct rrgb){v, v/2, 0};
+    return (struct rrgb){v/2, 0, v};
+}
+
+/* Owned by the RGB thread. Hold the four keycaps while cycling with Fn,
+ * then give them a second pulse and fade to black in 720 ms at 50 FPS. */
+enum { CUE_FRAMES = 36 };
+static bool selected_t9;
+static uint8_t cue_left;
+
+void rp_profile_select(bool selected) {
+    if (selected == selected_t9) return;
+    selected_t9 = selected;
+    cue_left = selected ? CUE_FRAMES : 0;
+}
+
+void rp_profile_draw(struct rrgb *px, uint16_t n, uint8_t v, bool fn) {
+    if (!cue_left || !v) return;
+    if (!fn) {
+        unsigned age = CUE_FRAMES - cue_left--;
+        /* Hold, dip, rebound, then fade. The user's speed setting is unrelated. */
+        unsigned gain = 16;
+        if (age >= 20) gain = CUE_FRAMES - age;
+        else if (age >= 12 && age < 18) gain = 4 + 2 * (age - 12);
+        else if (age >= 6 && age < 12) gain = 16 - 2 * (age - 6);
+        v = (v * gain) >> 4;
+    }
+    /* 9 is position 24 on the number row. Tab and Space have separate meanings. */
+    for (unsigned i = 0; i < RP_TOP; i++) {
+        int led = rp_led("gpt"[i]);
+        if (led >= 0 && led < n) px[led] = rank_color(i, v);
+    }
+    int nine = rrgb_led_for_position(24);
+    if (nine >= 0 && nine < n) px[nine] = (struct rrgb){0, v, v};
+}
+
 void rp_paint(struct rrgb *px, uint16_t n, uint8_t v, struct rp_frame frame) {
     if (!v || frame.mode == RP_DARK) {
         return;
     }
+    /* Real hints and the Shift toggle always take priority over the cue. */
+    cue_left = 0;
     if (frame.mode == RP_ON || frame.mode == RP_OFF) {
         int led = rp_led(' ');
         if (led >= 0 && led < n) {
@@ -32,7 +72,6 @@ void rp_paint(struct rrgb *px, uint16_t n, uint8_t v, struct rp_frame frame) {
         }
         return;
     }
-    const struct rrgb colors[RP_TOP] = {{0, v, v/3}, {v, v/2, 0}, {v/2, 0, v}};
     for (uint16_t i = 0; i < n; ++i) {
         px[i].r >>= 3;
         px[i].g >>= 3;
@@ -41,7 +80,7 @@ void rp_paint(struct rrgb *px, uint16_t n, uint8_t v, struct rp_frame frame) {
     for (int i = 0; i < RP_TOP; ++i) {
         int led = rp_led(frame.hint.letter[i]);
         if (led >= 0 && led < n) {
-            px[led] = colors[i];
+            px[led] = rank_color(i, v);
         }
     }
     if (frame.tab) {

@@ -200,6 +200,7 @@ K_THREAD_DEFINE(rp_worker, 3072, infer, NULL, NULL, NULL, 12, 0, 0);
 /* The staged engine supplies the effective brightness, including its battery
  * cap and idle/fade policy. Functional indicators are drawn afterwards. */
 void rp_render_hints(struct rrgb *px, uint16_t n, uint32_t tick, uint8_t brightness) {
+    rp_profile_select(gpt_t9());
     if (!brightness || !rrgb_overlay_key_reactive(0, tick)) return;
     k_spinlock_key_t key = k_spin_lock(&lock);
     bool active = session.frame.mode != RP_DARK;

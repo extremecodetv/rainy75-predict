@@ -14,7 +14,7 @@ This experimental [ZMK](https://github.com/zmkfirmware/zmk) module targets the *
 
 1. Select the **GPT-T9** lighting effect.
    - **[Lighting Studio](https://extremecodetv.github.io/rainy75-predict/)** — Use Chrome or Edge to connect via USB or Bluetooth. Turn on lighting, select **GPT-T9** and click **Apply to keyboard**.
-   - **On the keyboard** — Turn on the backlight with **Fn + Backspace** if needed. Press **Fn + Backslash** (above Enter) to cycle through effects until you reach **GPT-T9**. The background stays dark between hints.
+   - **On the keyboard** — Turn on the backlight with **Fn + Backspace** if needed. Hold **Fn** and tap **Backslash** (above Enter) until **G, P, T and 9** light up. Release **Fn** to see them pulse and fade.
 2. Hold **both Shift keys** together. Space flashes cyan when enabled and red when disabled. Hints turn off after 30 seconds of inactivity or a change of output.
 3. Type `see you tomo`. Release the keys and pause. On USB, tap **Tab** when it lights up to get `see you tomorrow`. Keep typing to dismiss the suggestion.
 
@@ -51,7 +51,7 @@ Use a fresh output directory for each run. See the [full 24,000-step recipe](tra
 
 ## Hardware status
 
-The [compact build](docs/build.md#build-profiles) frees **20,636 bytes of flash** by reducing firmware diagnostics. Use `--profile compact-ram` to also shrink the log buffer. Both keep the full model and both dictionaries. The default `standard` build preserves the original logging settings.
+The [compact build](docs/build.md#build-profiles) frees **20,628 bytes of flash** by reducing firmware diagnostics. Use `--profile compact-ram` to also shrink the log buffer. Both keep the full model and both dictionaries. The default `standard` build preserves the original logging settings.
 
 We tested the [2.4 GHz build](docs/build.md#24-ghz-dongle) on a Rainy 75 Pro ANSI with the stock Evision receiver (`320F:5088`). Wireless typing and GPT-T9 letter hints worked with the USB cable unplugged. Earlier builds also passed USB hint and completion tests. Bluetooth hints still need a physical typing test. See [measurements and test coverage](docs/benchmarks.md).
 

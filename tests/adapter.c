@@ -63,7 +63,8 @@ bool rf24g_is_enabled(void) { return radio; }
 #include "../src/adapter.c"
 
 uint32_t rrgb_param_get(uint8_t p) { return p == RRGB_P_VAL ? 200 : 1; }
-const char *rrgb_effect_name(uint8_t idx) { return "gpt-t9"; }
+static const char *effect = "gpt-t9";
+const char *rrgb_effect_name(uint8_t idx) { return effect; }
 uint32_t rrgb_now(void) { return now; }
 bool rrgb_host_active(void) { return direct; }
 bool rrgb_overlay_key_reactive(uint32_t pos, uint32_t tick) { return !suppress; }
@@ -156,6 +157,21 @@ static void test_rf_hints(void) {
 int main(void) {
     CHECK(rp_worker == infer);
     char out[RP_SUFFIX_MAX + 1];
+    /* Cycling with Fn suppresses typing but must still signal the chosen effect. */
+    suppress = true;
+    effect = "rain";
+    render(); rp_profile_draw(pixels, 83, 32, true);
+    CHECK(!pixels[rp_led('g')].g);
+    effect = "gpt-t9";
+    render(); rp_profile_draw(pixels, 83, 32, true);
+    CHECK(pixels[rp_led('g')].g == 32 && !session.enabled && !rp_accept(out));
+    effect = "solid";
+    render(); rp_profile_draw(pixels, 83, 32, true);
+    CHECK(!pixels[rp_led('g')].g);
+    suppress = false;
+    effect = "gpt-t9";
+    render(); rp_profile_draw(pixels, 83, 32, false);
+    CHECK(pixels[rp_led('p')].r == 32 && !pixels[rp_led('\t')].g);
     toggle();
     CHECK(!session.enabled);
     endpoint.transport = ZMK_TRANSPORT_BLE;
