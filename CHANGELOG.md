@@ -15,7 +15,7 @@
 
 ### Changed
 
-- Tab completion now follows the active output across USB, Bluetooth and the optional 2.4 GHz dongle. Switching hosts cancels the rest of the ending. Both wireless paths still need physical testing.
+- Tab completion now follows the active output. [Tested on a Rainy 75 Pro ANSI](docs/benchmarks.md#hardware-coverage) over USB, Bluetooth and the optional 2.4 GHz dongle. Switching hosts cancels the remaining letters.
 - With the backlight on, GPT-T9 enables hints automatically. Switching outputs clears the typing context and keeps hints available. We removed the 30-second inactivity cutoff and the shortcut that used both Shift keys.
 - Firmware builds now skip the legacy HTML configurator. The optional `scripts/profile.py --web` flag remains available.
 

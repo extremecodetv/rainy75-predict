@@ -56,7 +56,7 @@ Use a fresh output directory for each run. See the [full 24,000-step recipe](tra
 
 The [compact build](docs/build.md#build-profiles) frees **20,628 bytes of flash** by reducing firmware diagnostics. Use `--profile compact-ram` to also shrink the log buffer. Both keep the full model and both dictionaries. The default `standard` build preserves the original logging settings.
 
-**Wireless Tab completion still needs a [physical test](docs/build.md#check-completion-on-hardware).** Earlier firmware supported completion only over USB. On a Rainy 75 Pro ANSI, we verified USB hints and completion, plus wireless typing and hints through the stock Evision receiver (`320F:5088`) with the cable unplugged. Bluetooth hints also await a physical typing test. See [measurements and test coverage](docs/benchmarks.md).
+**Tab completion worked over USB, Bluetooth and the stock 2.4 GHz Evision receiver** on a Rainy 75 Pro ANSI running the `--rf24g` `compact-ram` build. See [hardware results](docs/benchmarks.md#hardware-coverage) and [how to test your board](docs/build.md#check-completion-on-hardware).
 
 > [!WARNING]
 > This is a development build with sleep disabled and manual MCUboot confirmation. Read the [hardware precautions](docs/build.md#hardware-precautions) before any trial. The predictor runs locally and keeps no typing log, but it cannot recognize password fields. The LEDs can reveal clues about your input.

@@ -52,6 +52,10 @@ The `--rf24g` `compact-ram` build with the GPT-T9 selection pulse booted in MCUb
 
 The tester confirmed automatic GPT-T9 hints on the same board with the `30fab0f` radio build. USB readback matched the 435,260-byte test image and the 325,936-byte confirmed fallback. The selected effect remained GPT-T9 after reboot.
 
+With `4521616` (`--rf24g`, `compact-ram`), the tester confirmed **Tab completion over USB, Bluetooth and the stock 2.4 GHz Evision receiver** on the same Rainy 75 Pro ANSI. After the MCUboot test boot, USB readback matched the 437,540-byte application and the 325,936-byte confirmed fallback. GPT-T9 remained selected. The new image was left in test mode.
+
+## Simulated coverage
+
 Native and RV32 QEMU tests cover automatic GPT-T9 hints after a simulated minute of inactivity, rapid effect changes between frames and stale Tab offers. The tests cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions and a failed USB key release during an output change.
 
-The [Bluetooth test](../tests/ble.c) uses a mock HID work queue and GATT connections. The [dongle test](../tests/radio.c) uses the fork's real queue and packet parser with simulated radio acknowledgements, including timeouts during handover. Both exercise repeated letters and 16-key endings. Bluetooth hints, wireless completion and switching outputs mid-word still need physical testing. End-to-end latency and battery impact remain unmeasured.
+The [Bluetooth test](../tests/ble.c) uses a mock HID work queue and GATT connections. The [dongle test](../tests/radio.c) uses the fork's real queue and packet parser with simulated radio acknowledgements, including timeouts during handover. Both exercise repeated letters and 16-key endings. Switching outputs during an active completion still needs a physical test. End-to-end latency and battery impact remain unmeasured.

@@ -128,7 +128,7 @@ The test profile disables sleep and uses manual confirmation. Review the inherit
 
 ## Check completion on hardware
 
-These are planned checks for the new wireless paths. Earlier firmware supported Tab completion only over USB. Follow the [hardware precautions](#hardware-precautions) and use a scratch editor on each host. Select GPT-T9, turn on lighting and turn off Caps Lock.
+Follow the [hardware precautions](#hardware-precautions) and use a scratch editor on each host. Select GPT-T9, turn on lighting and turn off Caps Lock. See [hardware coverage](benchmarks.md#hardware-coverage) for the results recorded so far.
 
 1. On USB, type `see you tomo`, release all keys and tap **Tab** while it glows cyan. Expect `see you tomorrow`. Check for exactly two consecutive **r** characters and no trailing space.
 2. On a fresh line, press the physical keys `G H B D` and accept the next cyan offer. Expect `ghbdtn` on US English or the Russian greeting on the standard Russian layout. The added keys should be **T** and **N** in both cases.
