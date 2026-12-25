@@ -6,7 +6,7 @@ GPT-T9 is a **36 KB bilingual transformer** that runs on the **Wobkey Rainy 75 P
 
 *Simulated USB demo using the firmware's predictions. Green ranks first, amber second and violet third. Cyan means a completion is ready.*
 
-[Lighting Studio](https://extremecodetv.github.io/rainy75-predict/) · [Build and test](docs/build.md) · [Benchmarks](docs/benchmarks.md) · [Training](training/README.md) · [Changelog](CHANGELOG.md)
+[Lighting Studio](https://extremecodetv.github.io/rainy75-predict/) · [Firmware downloads](docs/build.md#github-actions) · [Build and test](docs/build.md) · [Benchmarks](docs/benchmarks.md) · [Training](training/README.md) · [Changelog](CHANGELOG.md)
 
 ## Try it
 
