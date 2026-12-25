@@ -16,7 +16,8 @@ for h in zephyr/{device,kernel} drivers/behavior zmk/{behavior,ble,endpoints,eve
     touch "$mock/$h.h"
 done
 
-flags=(-std=c11 -Os -Wall -Wextra -Werror -DCONFIG_RAINY_RGB_ANSI_LEDMAP=1)
+# Some host compilers define NDEBUG at -Os. The test suites rely on assert().
+flags=(-std=c11 -Os -UNDEBUG -Wall -Wextra -Werror -DCONFIG_RAINY_RGB_ANSI_LEDMAP=1)
 native=${2:-}
 sdk="$root/toolchain/zephyr-sdk-0.17.0"
 tools="$sdk/riscv64-zephyr-elf"

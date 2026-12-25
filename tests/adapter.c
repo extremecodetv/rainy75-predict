@@ -55,7 +55,7 @@ struct k_spinlock { int unused; };
 static uint32_t k_uptime_get_32(void) { return now; }
 #define K_MSEC(t) ((k_timeout_t)(t))
 #define K_FOREVER (-1)
-#define K_THREAD_DEFINE(name, size, fn, ...) _Static_assert(sizeof(&fn) > 0, "missing worker")
+#define K_THREAD_DEFINE(name, size, fn, ...) static void (*const name)(void *, void *, void *) = fn
 #include "../src/adapter.c"
 
 uint32_t rrgb_param_get(uint8_t p) { return p == RRGB_P_VAL ? 200 : 1; }
@@ -108,6 +108,7 @@ static void type_prefix(void) {
 }
 
 int main(void) {
+    CHECK(rp_worker == infer);
     char out[RP_SUFFIX_MAX + 1];
     toggle();
     CHECK(!session.enabled);

@@ -1,16 +1,18 @@
 # Benchmarks
 
-The Rainy 75 Pro ANSI test build has **8,588 bytes** of application space left. On the English and Russian sentence tests, about three in five target letters land on one of the three highlighted keys.
+The Rainy 75 Pro ANSI test build has **8,588 bytes** of application space left with standard logging and **29,224 bytes** with compact logging. On the English and Russian sentence tests, about three in five target letters land on one of the three highlighted keys.
 
 ## Firmware footprint
 
-[Build the ANSI application](build.md#build-rainy75-predict) with Zephyr SDK 0.17.0, the pinned port and the open BLE controller. [verify.py](../scripts/verify.py) checks the MCUboot payload and ELF. Compare the following figures in `artifacts/memory.json`. All values are bytes.
+[Build the ANSI application](build.md#build-profiles) with Zephyr SDK 0.17.0, the pinned port and the open BLE controller. [verify.py](../scripts/verify.py) checks the MCUboot payload and ELF. Compare each profile's `memory.json` with these measurements. All values are bytes.
 
-| Resource | Used | Budget | Remaining |
-| --- | ---: | ---: | ---: |
-| MCUboot application | 441,972 | 450,560 | 8,588 |
-| Data RAM (DLM) | 124,556 | 131,072 | 6,516 |
-| Instruction RAM (ILM) | 41,024 | 131,072 | 90,048 |
+| Profile | Application size | Flash remaining | DLM used | DLM remaining |
+| --- | ---: | ---: | ---: | ---: |
+| `standard` | 441,972 | 8,588 | 124,556 | 6,516 |
+| `compact` | 421,336 | 29,224 | 124,428 | 6,644 |
+| `compact-ram` | 421,336 | 29,224 | 121,356 | 9,716 |
+
+The application limit is 450,560 bytes. DLM and ILM each have 131,072 bytes. All three builds use 41,024 bytes of ILM, leaving 90,048 free. The compact profiles were compiled and verified offline. Only the standard profile has been tried on hardware.
 
 The application budget reserves two 4,096-byte sectors for MCUboot. It includes the packed model (36,060 bytes), English dictionary (24,565 bytes) and Russian dictionary (39,276 bytes). The 33,280-byte key/value cache lives in ILM. The RAM figures describe static allocations. Peak stack usage under load remains unmeasured.
 

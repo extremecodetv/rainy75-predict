@@ -31,6 +31,8 @@ The [model](models/switch25.bin) learned spelling patterns from English and Russ
 
 ## Hardware status
 
+The [compact build](docs/build.md#build-profiles) frees **20,636 bytes of flash** by reducing firmware diagnostics. Use `--profile compact-ram` to also shrink the log buffer. Both keep the full model and both dictionaries. The default `standard` build preserves the original logging settings.
+
 USB hints and completion worked on the board. The Bluetooth build booted on hardware, with radio behavior still to verify. See [measurements and test coverage](docs/benchmarks.md) for the memory budget and emulator results.
 
 > [!WARNING]

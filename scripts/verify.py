@@ -14,6 +14,8 @@ from ruwords import COUNT
 FLASH_BASE = 0x20010000
 # MCUboot swap using move reserves one sector for the move and one for the trailer.
 IMAGE_LIMIT = (112 - 2) * 4096
+# Expected effective Zephyr, ZMK and Bluetooth HCI log level and log buffer size.
+PROFILES = {"standard": (3, 4096), "compact": (1, 4096), "compact-ram": (1, 1024)}
 MODEL_SHA256 = HASHES["switch25.bin"]
 WORDS_SHA256 = HASHES["words.bin"]
 
@@ -83,12 +85,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build_dir", type=Path)
     parser.add_argument("build_log", type=Path)
+    parser.add_argument("--profile", choices=PROFILES, default="standard")
     args = parser.parse_args()
     app = args.build_dir / "zephyr"
     config = set((app / ".config").read_text().splitlines())
     for key in ("RAINY75_MCUBOOT_MANUAL_CONFIRM", "RAINY_RGB_ANSI_LEDMAP", "BT_HCI_B91_CTLR_OPEN",
-                "ZMK_BLE", "ZMK_BLE_PASSKEY_ENTRY", "ZMK_USB"):
+                "ZMK_BLE", "ZMK_BLE_PASSKEY_ENTRY", "ZMK_USB", "LOG", "LOG_BACKEND_UART",
+                "ZMK_STUDIO_TRANSPORT_UART", "ZMK_STUDIO_TRANSPORT_BLE",
+                "MCUMGR_TRANSPORT_UART", "MCUMGR_TRANSPORT_BT", "RGB_MGMT", "OPENLL_MGMT"):
         require(f"CONFIG_{key}=y" in config, f"{key} must be enabled")
+    level, buffer_size = PROFILES[args.profile]
+    for key in ("LOG_DEFAULT_LEVEL", "ZMK_LOG_LEVEL", "BT_HCI_DRIVER_LOG_LEVEL"):
+        require(f"CONFIG_{key}={level}" in config, f"{args.profile} requires {key}={level}")
+    for key, size in (("LOG_BUFFER_SIZE", buffer_size), ("LOG_PROCESS_THREAD_STACK_SIZE", 1024),
+                      ("USB_CDC_ACM_RINGBUF_SIZE", 4096)):
+        require(f"CONFIG_{key}={size}" in config, f"{args.profile} requires {key}={size}")
     for key in ("RAINY75_SLEEP", "ZMK_SLEEP"):
         require(f"CONFIG_{key}=y" not in config, f"{key} must be disabled")
     require("-DRAINY75_ANSI" in (args.build_dir / "CMakeCache.txt").read_text(), "ANSI keymap")
@@ -115,6 +126,7 @@ def main():
     with (app / "zmk.elf").open("rb") as stream:
         model = verify_elf(ELFFile(stream), image, regions["RAM_ILM"]["used"])
     print(json.dumps({
+        "profile": args.profile, "log_level": level, "log_buffer_bytes": buffer_size,
         "unit": "bytes", "regions": regions, "image_size": len(image),
         "image_sha256": hashlib.sha256(image).hexdigest(),
         "image_limit": IMAGE_LIMIT, "free_for_growth": IMAGE_LIMIT - len(image),

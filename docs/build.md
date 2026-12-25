@@ -44,7 +44,24 @@ python3 scripts/prepare.py --offline --engine /path/to/makes_sense/firmware \
 
 The tests run on RV32 QEMU by default. For a host C compiler, use `bash scripts/test.sh ../rainy75-zmk --native`. The suites cover model predictions, all 31,049 Russian dictionary prefixes, the RGB overlay, session expiry, endpoint changes and HID reports. The adapter and Tab tests simulate USB and Bluetooth.
 
-The build checks selected ZMK options, linked calls, embedded assets, memory layout, image header, hash and size. The application uses the port's open BLE controller.
+## Build profiles
+
+The original command selects `standard`. Use `compact` for more flash space and `compact-ram` when you also need data RAM. Run builds one at a time because they share the staged port and model sources.
+
+```bash
+bash scripts/build.sh ../rainy75-zmk --profile compact
+bash scripts/build.sh ../rainy75-zmk --profile compact-ram
+```
+
+| Profile | Default log level | Log buffer | Output directory | Build directory |
+| --- | --- | ---: | --- | --- |
+| `standard` | INFO | 4,096 B | `artifacts/` | `.work/build/` |
+| [`compact`](../conf/compact.conf) | ERROR | 4,096 B | `artifacts/compact/` | `.work/build-compact/` |
+| [`compact-ram`](../conf/compact-ram.conf) | ERROR | 1,024 B | `artifacts/compact-ram/` | `.work/build-compact-ram/` |
+
+Both compact profiles lower the Zephyr default, ZMK and Bluetooth HCI driver log levels at compile time. Modules that set their own level can still emit informational messages. The smaller buffer in `compact-ram` can drop more diagnostics during bursts. Use `standard` to investigate issues. All profiles keep the same model, dictionaries, logger stack, USB serial buffers, MCUmgr and Studio transports.
+
+The build checks effective logging settings, selected ZMK options, linked calls, embedded assets, memory layout, image header, hash and size. The application uses the port's open BLE controller. See [measured footprints](benchmarks.md#firmware-footprint). The paths below show the default build.
 
 | File | Contents |
 | --- | --- |
@@ -63,7 +80,7 @@ The test profile disables sleep and uses manual confirmation. Review the inherit
 
 ## Behavior and limitations
 
-- The default **Fn + Enter** binding cycles effects. The generated HTML configurator knows the GPT-T9 name. The stock page may hide it. Wait for the Bluetooth connection animation to finish before enabling predictions. Both Shift presses reach the host.
+- On the default ANSI keymap, **Fn + Backslash** (above Enter) cycles effects and **Fn + Enter** changes hue. The generated HTML configurator knows the GPT-T9 name. The stock page may hide it. Wait for the Bluetooth connection animation to finish before enabling predictions. Both Shift presses reach the host.
 - The [worker](../src/adapter.c) initializes on the first eligible key. [Session state](../src/session.c) tracks a 16-key queue and discards stale results. A full queue or an edit starts fresh context. The model processes up to 63 keys plus the start token. Its 33,280-byte KV cache lives in ILM.
 - The model sees letters, spaces and seven US punctuation keys that double as Russian letters. Shifted punctuation, navigation, shortcuts and digits clear the context. Layer, connection, endpoint, Bluetooth profile and pairing changes end a session. Direct host RGB and pairing code entry disable hints.
 - [Letter hints](../src/lighting.c) normally last 1.5 seconds. A visible [Tab offer](../src/tab.c) expires three seconds after the last letter. Modifiers, Caps Lock and other held keys block acceptance. A saved Studio binding can override the default Tab. Remapping keys can change where hints appear.
