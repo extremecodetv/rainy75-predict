@@ -50,4 +50,6 @@ The `--rf24g` build from `b6bd43f` booted on a Rainy 75 Pro ANSI in MCUboot test
 
 The `--rf24g` `compact-ram` build with the GPT-T9 selection pulse booted in MCUboot test mode on the same board. Readback matched the 435,508-byte application and the 325,936-byte confirmed fallback. The tester confirmed the selection pulse on the physical keyboard.
 
-Native and RV32 QEMU tests cover automatic GPT-T9 hints after a simulated minute of inactivity, rapid effect changes between frames and stale Tab offers. The tests also cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions and a failed USB key release during an output change. Automatic activation, Bluetooth hints, wireless Tab behavior and switching outputs mid-word still need physical testing. End-to-end latency and battery impact remain unmeasured.
+The tester confirmed automatic GPT-T9 hints on the same board with the `30fab0f` radio build. USB readback matched the 435,260-byte test image and the 325,936-byte confirmed fallback. The selected effect remained GPT-T9 after reboot.
+
+Native and RV32 QEMU tests cover automatic GPT-T9 hints after a simulated minute of inactivity, rapid effect changes between frames and stale Tab offers. The tests also cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions and a failed USB key release during an output change. Bluetooth hints, wireless Tab behavior and switching outputs mid-word still need physical testing. End-to-end latency and battery impact remain unmeasured.
