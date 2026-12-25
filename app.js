@@ -1,7 +1,8 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
-  const api = window.RainyDevice;
+  if (!window.RainyKeyboard) return;
+  let api;
   const effects = {
     solid: ["Solid", "One steady color across the entire keyboard.", "7574ff"],
     rainbow: ["Rainbow", "A continuous rainbow travels along the LED strip.", "ff546c ffa643 f6e854 64ec86 3ccff1 657bfc e376ff"],
@@ -82,7 +83,8 @@
   };
   const kinds = {usb:"USB",ble:"Bluetooth",demo:"Simulation"};
   const keyboard = new RainyKeyboard($("keyboard"));
-  let state, draft = {...original}, baseline = {...original}, list = names;
+  let state = {connected:false, busy:false, schema:{}};
+  let draft = {...original}, baseline = {...original}, list = names;
   const edits = new Set();
   const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
   let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -208,7 +210,8 @@
       (state.kind === "demo" ? "Simulation" : edits.size ? "Preview" : "On keyboard") : "Preview";
     $("status").parentNode.classList.toggle("live",state.connected && !edits.size);
     $("apply").disabled = state.busy || (state.connected && !edits.size);
-    $("apply").firstChild.textContent = state.kind === "demo" ? "Apply to demo" : "Apply to keyboard";
+    $("apply").firstChild.textContent = !state.connected ? "Connect to apply" :
+      state.kind === "demo" ? "Apply to demo" : "Apply to keyboard";
     status();
     paint();
   }
@@ -226,6 +229,21 @@
     const r = modal.getBoundingClientRect();
     if (e.target === modal && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) modal.close();
   };
+  function connectionChoices() {
+    const usb = !!navigator.serial, ble = !!navigator.bluetooth;
+    for (const b of document.querySelectorAll(".choice")) {
+      b.disabled = !api || state.busy || (b.dataset.kind === "usb" && !usb) ||
+        (b.dataset.kind === "ble" && !ble);
+    }
+    // A cached copy of the previous page has no retry link or welcome panel.
+    if ($("retry")) $("retry").hidden = !!api;
+    if (!api) {
+      $("hint").textContent = api === null ? "Could not load connection tools. Preview is still available." :
+        "Loading connection tools… You can keep previewing effects.";
+    } else {
+      $("hint").textContent = usb && ble ? "" : "For hardware access use desktop Chrome or Edge over HTTPS. On Linux, Bluetooth may be unavailable.";
+    }
+  }
   function connection() {
     if (state.connected) {
       $("deviceInfo").textContent = (state.kind === "demo" ? "Simulated keyboard" : "Rainy 75 Pro · " + kinds[state.kind]) +
@@ -233,10 +251,7 @@
         " · Current effect: " + label(state.values["rgb.effect"]);
       openPanel("device", "Connected keyboard");
     } else {
-      const usb = !!navigator.serial, ble = !!navigator.bluetooth;
-      document.querySelector('[data-kind="usb"]').disabled = !usb;
-      document.querySelector('[data-kind="ble"]').disabled = !ble;
-      $("hint").textContent = usb && ble ? "" : "For hardware access use desktop Chrome or Edge over HTTPS. On Linux, Bluetooth may be unavailable.";
+      connectionChoices();
       openPanel("connect","Connect keyboard");
     }
   }
@@ -358,9 +373,8 @@
     if (writable("rgb.cycle")) edit("rgb.cycle",cycle.slice());
     modal.close(); update();
   };
-  renderList();
-  api.subscribe(s => {
-    const lost = state?.connected && !s.connected;
+  function deviceChanged(s) {
+    const lost = state.connected && !s.connected;
     state = s;
     if (lost) {
       if (modal.open) modal.close();
@@ -369,13 +383,31 @@
       baseline = {...original}; draft = {...original}; edits.clear();
       renderList();
     }
-    for (const b of document.querySelectorAll(".choice")) {
-      b.disabled = state.busy || (b.dataset.kind === "usb" && !navigator.serial) ||
-        (b.dataset.kind === "ble" && !navigator.bluetooth);
-    }
+    connectionChoices();
     $("disconnect").disabled = $("refresh").disabled = s.busy;
     update();
-  });
+  }
+
+  // The driver scripts run after this one. Keep the local draft live while they load.
+  document.addEventListener("DOMContentLoaded", () => {
+    api = window.RainyCore?.ConfigModel && window.RainyDevice ? window.RainyDevice : null;
+    if (api) api.subscribe(deviceChanged);
+    else connectionChoices();
+  }, {once:true});
+
+  renderList();
+  update();
+  const workspace = document.querySelector("main");
+  workspace.hidden = false;
+  try {
+    keyboard.resize();
+  } catch (error) {
+    workspace.hidden = true;
+    keyboard.destroy();
+    throw error;
+  }
+  document.querySelector(".tools").hidden = false;
+  if ($("welcome")) $("welcome").hidden = true;
   showSelected();
   window.addEventListener("resize",showSelected);
 })();

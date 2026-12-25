@@ -48,6 +48,13 @@ h2{font-size:18px;font-weight:640;letter-spacing:-.45px}
 .kicker i{width:7px;height:7px;border-radius:50%;background:#a9b0ba}
 .live i{background:var(--accent);box-shadow:0 0 9px #b8f67c45}
 .live{color:var(--accent)}
+#welcome{max-width:760px;margin:clamp(24px,8vh,100px) auto;padding:clamp(40px,8vw,95px) 20px;text-align:center;color:var(--sub)}
+#welcome svg{width:min(280px,86%);height:auto;margin:0 auto 28px}
+#welcome h1{color:var(--ink);margin-bottom:10px}
+.loading{display:grid}
+.loading p{grid-area:1/1;animation:reveal 0s 6s both}
+.loading p:first-child{animation-direction:reverse}
+@keyframes reveal{from{visibility:hidden}to{visibility:visible}}
 h1{font-size:clamp(30px,2.6vw,40px);font-weight:640;letter-spacing:-1.35px;line-height:1.16;margin:9px 0 6px}
 .playback{display:flex;align-items:center;gap:4px;padding:3px;border-radius:11px;background:#1013169c;border:1px solid var(--line)}
 .playback .icon{color:#dce1ea}
