@@ -45,6 +45,7 @@ run_test() {
         -semihosting-config enable=on,target=native -no-reboot
 }
 
+run_test test_sleep_policy "$port/src/sleep/tests/test_sleep_policy.c" "$port/src/sleep/sleep_policy.c"
 run_test test_tab -Wno-unused-parameter -I"$mock" -Isrc tests/tab.c
 run_test test_ble -I"$mock" -Isrc tests/ble.c
 run_test test_adapter -Wno-unused-parameter -I"$mock" -Isrc -I"$rgb" tests/adapter.c \

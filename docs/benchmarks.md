@@ -1,6 +1,6 @@
 # Benchmarks
 
-The [2.4 GHz build](build.md#24-ghz-dongle) has **13,020 bytes** of application space left. The original USB and Bluetooth build leaves **7,208 bytes** with standard logging and **27,836 bytes** with compact logging. On the English and Russian sentence tests, about three in five target letters land on one of the three highlighted keys.
+The [2.4 GHz build](build.md#24-ghz-dongle) has **11,120 bytes** of application space left. The original USB and Bluetooth build leaves **5,080 bytes** with standard logging and **25,984 bytes** with compact logging. On the English and Russian sentence tests, about three in five target letters land on one of the three highlighted keys.
 
 ## Firmware footprint
 
@@ -8,13 +8,13 @@ The [2.4 GHz build](build.md#24-ghz-dongle) has **13,020 bytes** of application 
 
 | Outputs | Profile | Application size | Flash remaining | DLM used | DLM remaining |
 | --- | --- | ---: | ---: | ---: | ---: |
-| USB + BLE | `standard` | 443,352 | 7,208 | 124,876 | 6,196 |
-| USB + BLE | `compact` | 422,724 | 27,836 | 124,748 | 6,324 |
-| USB + BLE | `compact-ram` | 422,724 | 27,836 | 121,676 | 9,396 |
-| USB + BLE + 2.4 GHz | `compact` | 437,540 | 13,020 | 128,532 | 2,540 |
-| USB + BLE + 2.4 GHz | `compact-ram` | 437,540 | 13,020 | 125,460 | 5,612 |
+| USB + BLE | `standard` | 445,480 | 5,080 | 124,940 | 6,132 |
+| USB + BLE | `compact` | 424,576 | 25,984 | 124,812 | 6,260 |
+| USB + BLE | `compact-ram` | 424,576 | 25,984 | 121,740 | 9,332 |
+| USB + BLE + 2.4 GHz | `compact` | 439,440 | 11,120 | 128,604 | 2,468 |
+| USB + BLE + 2.4 GHz | `compact-ram` | 439,440 | 11,120 | 125,532 | 5,540 |
 
-The application limit is 450,560 bytes. DLM and ILM each have 131,072 bytes. The original port uses 41,024 bytes of ILM. The dongle fork uses 41,320 bytes. At matching log settings the fork adds 14,816 bytes of application code and data and 3,784 bytes of static DLM. The two ports also use different ZMK and Zephyr revisions.
+These measurements cover 1.0.1 with automatic confirmation and deep sleep. The application limit is 450,560 bytes. DLM and ILM each have 131,072 bytes. The original port uses 41,024 bytes of ILM. The dongle fork uses 41,320 bytes. At matching log settings the fork adds 14,864 bytes of application code and data and 3,792 bytes of static DLM. The two ports also use different ZMK and Zephyr revisions.
 
 The application budget reserves two 4,096-byte sectors for MCUboot. It includes the packed model (36,060 bytes), English dictionary (24,565 bytes) and Russian dictionary (39,276 bytes). The 33,280-byte key/value cache lives in ILM. The RAM figures describe static allocations. Peak stack usage under load remains unmeasured.
 
@@ -44,6 +44,8 @@ The [C engine check](../training/README.md#check-the-included-model) replays fou
 
 ## Hardware coverage
 
+The following checks predate 1.0.1. Automatic confirmation and sleep/wake have not been tested on hardware in this release.
+
 Earlier USB and BLE builds were tested on a Rainy 75 Pro ANSI. USB letter hints and Tab completion worked. The `standard` and `compact-ram` builds with Bluetooth hints booted on the board and their images were verified over USB. The `compact-ram` trial also passed fallback readback, USB enumeration, RGB heartbeat and lighting settings checks.
 
 The `--rf24g` build from `b6bd43f` booted on a Rainy 75 Pro ANSI in MCUboot test mode using the default `compact-ram` profile. Readback matched all 435,152 bytes of the running image and all 325,936 bytes of the confirmed fallback. The GPT-T9 lighting setting survived the update. With the keyboard's USB cable disconnected, the tester confirmed typing and next-letter hints through the stock Evision receiver (`320F:5088`).
@@ -55,6 +57,8 @@ The tester confirmed automatic GPT-T9 hints on the same board with the `30fab0f`
 With `4521616` (`--rf24g`, `compact-ram`), the tester confirmed **Tab completion over USB, Bluetooth and the stock 2.4 GHz Evision receiver** on the same Rainy 75 Pro ANSI. After the MCUboot test boot, USB readback matched the 437,540-byte application and the 325,936-byte confirmed fallback. GPT-T9 remained selected. The new image was left in test mode.
 
 ## Native and RV32 QEMU tests
+
+Both ports run their sleep policy tests for idle timing, USB state and disabled sleep. These tests exercise the decision to sleep and do not simulate the board powering down.
 
 Native and RV32 QEMU tests cover automatic GPT-T9 hints after a simulated minute of inactivity, rapid effect changes between frames and stale Tab offers. The tests cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions and a failed USB key release during an output change.
 

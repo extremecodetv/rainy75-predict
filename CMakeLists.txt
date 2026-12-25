@@ -1,5 +1,10 @@
-if(NOT CONFIG_RAINY_RGB_ANSI_LEDMAP OR NOT CONFIG_RAINY75_MCUBOOT_MANUAL_CONFIRM)
-  message(FATAL_ERROR "Rainy75 Predict requires ANSI LEDs and a manual-confirm test build")
+if(NOT CONFIG_RAINY_RGB_ANSI_LEDMAP)
+  message(FATAL_ERROR "Rainy75 Predict requires the ANSI LED map")
+endif()
+
+# Waking from deep sleep cold-boots the board and reverts an unconfirmed trial.
+if(CONFIG_RAINY75_MCUBOOT_MANUAL_CONFIRM AND (CONFIG_RAINY75_SLEEP OR CONFIG_ZMK_SLEEP))
+  message(FATAL_ERROR "Manual-confirm images must disable deep sleep")
 endif()
 
 set(GEN "${CMAKE_CURRENT_LIST_DIR}/.work/generated")

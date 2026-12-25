@@ -3,7 +3,7 @@
 ## GitHub Actions
 
 > [!WARNING]
-> **Flashing over stock firmware can brick the keyboard.** These are experimental MCUboot test applications for the Rainy 75 Pro ANSI. Read the [hardware precautions](#hardware-precautions) first.
+> **Flashing over stock firmware can brick the keyboard.** These experimental MCUboot applications require a compatible bootloader on the Rainy 75 Pro ANSI. Releases from 1.0.1 onward confirm themselves automatically. Read the [hardware precautions](#hardware-precautions) first.
 
 Download one ZIP from the [latest release](https://github.com/extremecodetv/rainy75-predict/releases/latest). For a development build, sign in to GitHub, open [Build firmware](https://github.com/extremecodetv/rainy75-predict/actions/workflows/firmware.yml) and select a successful **main** run. Its ZIPs are under **Artifacts**.
 
@@ -12,9 +12,9 @@ Download one ZIP from the [latest release](https://github.com/extremecodetv/rain
 | USB + Bluetooth | `rainy75-ansi-usb-ble-` | `standard`, `compact`, `compact-ram` |
 | USB + Bluetooth + Evision dongle | `rainy75-ansi-rf24g-` | `compact`, `compact-ram` |
 
-We tested **`rainy75-ansi-rf24g-compact-ram`** on [our keyboard](benchmarks.md#hardware-coverage). Each archive contains one application, `memory.json`, source credits, licenses and `SHA256SUMS`. Run `sha256sum -c SHA256SUMS` in the extracted directory to check the file. The 30-day retention period applies only to Actions artifacts.
+Each archive contains one `rainy75-ansi-<variant>-<profile>.bin` application, `memory.json`, source credits, licenses and `SHA256SUMS`. Run `sha256sum -c SHA256SUMS` in the extracted directory to check the file. The MCUboot header and memory report use the project [version](../VERSION) on both ports. The 30-day retention period applies only to Actions artifacts.
 
-The [workflow](../.github/workflows/firmware.yml) runs native and RV32 QEMU tests and builds all five profiles for firmware changes in PRs to `main`, pushes to `main` and `v*` tags. Maintainers can also choose **Run workflow**. The job summary lists image size, spare slot space and free static RAM. CI does not test a physical board.
+The [workflow](../.github/workflows/firmware.yml) runs native and RV32 QEMU tests and builds all five profiles for firmware changes in PRs to `main`, pushes to `main` and `v*` tags. It also checks a `compact-ram` [developer trial](#developer-trials) on each port. Only the five automatic-confirmation builds are packaged. Maintainers can also choose **Run workflow**. The job summary lists image size, spare slot space and free static RAM. See [hardware coverage](benchmarks.md#hardware-coverage) for separate checks on a physical board.
 
 ## Prepare the port once
 
@@ -58,7 +58,7 @@ python3 scripts/prepare.py --offline --engine /path/to/makes_sense/firmware \
     --words /path/to/words.bin --ru-words /path/to/ru_50k.txt
 ```
 
-The tests run on RV32 QEMU by default. For a host C compiler, use `bash scripts/test.sh ../rainy75-zmk --native`. Both modes test model predictions, all 31,049 Russian dictionary prefixes, the RGB overlay, hint expiry and Tab completion. The USB and Bluetooth tests simulate HID reports and connection changes. Passing the dongle fork adds the Evision packet parser, transmit queue, simulated radio acknowledgements and status LED tests. See [hardware results](benchmarks.md#hardware-coverage) for the separate typing checks.
+The tests run on RV32 QEMU by default. For a host C compiler, use `bash scripts/test.sh ../rainy75-zmk --native`. Both modes test model predictions, all 31,049 Russian dictionary prefixes, the RGB overlay, hint expiry, Tab completion and the port's sleep policy. The USB and Bluetooth tests simulate HID reports and connection changes. Passing the dongle fork adds the Evision packet parser, transmit queue, simulated radio acknowledgements and status LED tests. See [hardware results](benchmarks.md#hardware-coverage) for the separate typing checks.
 
 ## Build profiles
 
@@ -85,9 +85,9 @@ The build creates these files locally. Both `artifacts/` and `.work/` are ignore
 
 | File | Contents |
 | --- | --- |
-| `artifacts/memory.json` | Verified build footprint and image hash |
+| `artifacts/memory.json` | Verified build footprint, image hash, `manual_confirm` and `deep_sleep` flags |
 | `artifacts/build.log` | Full compiler and linker log |
-| `artifacts/rainy75-predict-test.bin` | Experimental MCUboot application only |
+| `artifacts/rainy75-predict.bin` | MCUboot application with automatic confirmation and deep sleep |
 | `.work/build/zephyr/zmk.elf` | ELF with symbols |
 | `.work/build/disassembly.txt` | RISC-V disassembly |
 
@@ -108,14 +108,14 @@ west init -l zmk
 west update
 python3 -m pip install -r zephyr/scripts/requirements.txt pyelftools
 west zephyr-export
-./build.sh -p --rainy75 --ansi --rf24g --test-image
+./build.sh -p --rainy75 --ansi --rf24g
 cd ../rainy75-predict
 python3 scripts/prepare.py
 bash scripts/test.sh ../rainy75-sk75-zmk
 bash scripts/build.sh ../rainy75-sk75-zmk --rf24g
 ```
 
-The script checks [the fork's patched trees](../scripts/trees-rf24g.lock) and stages its own copy in `.work/port-rf24g/`. The default radio profile is `compact-ram`. Look in `artifacts/rf24g/compact-ram/` for the test image, build log and memory report. Add `--profile compact` to keep the larger log buffer and write to `artifacts/rf24g/compact/`. The radio build with standard logging exceeds the application limit.
+The script checks [the fork's patched trees](../scripts/trees-rf24g.lock) and stages its own copy in `.work/port-rf24g/`. The default radio profile is `compact-ram`. Look in `artifacts/rf24g/compact-ram/` for the application, build log and memory report. Add `--profile compact` to keep the larger log buffer and write to `artifacts/rf24g/compact/`. The radio build with standard logging exceeds the application limit.
 
 ### Controls on the default ANSI keymap
 
@@ -127,9 +127,24 @@ Saved Studio bindings can override these shortcuts. See [hardware precautions](#
 
 ## Hardware precautions
 
-The scripts never access the keyboard. The application requires a matching MCUboot setup. Never use it as a factory updater, combined image or Bridge payload. A trial requires MCUboot test mode, a known-good previous slot and a recovery plan. Keep the fallback intact throughout a trial. The generated `signed.bin` contains a digest without a cryptographic signature.
+The scripts never access the keyboard. The application requires a matching MCUboot setup. Never use it as a factory updater, combined image or Bridge payload. Use MCUboot test mode with a known-good fallback and a recovery plan. Never overwrite the fallback while running an unconfirmed image. The generated `signed.bin` contains a digest without a cryptographic signature.
 
-The test profile disables sleep and uses manual confirmation. Review the inherited `CONFIG_TEST_CSPRNG_GENERATOR=y` setting before considering everyday use. Battery life, inference latency and peak worker stack use under load remain unmeasured.
+**Starting with 1.0.1**, the default firmware attempts to confirm itself about five seconds after application initialization. In MCUboot test mode, a reset before confirmation restores the previous image. After confirmation, resets keep the new image. The timer does not check typing, pairing or other functions.
+
+The Rainy75 port defaults to deep sleep after 15 minutes of inactivity without a USB host. Set `kb.sleep_min` to zero to disable it. `kb.sleep_on_usb` allows sleep with a USB host connected. A keypress wakes the board with a cold boot.
+
+Review the inherited `CONFIG_TEST_CSPRNG_GENERATOR=y` setting before considering everyday use. Battery life, inference latency and peak worker stack use under load remain unmeasured.
+
+### Developer trials
+
+To test the keyboard before accepting an update, build with `--test-image` and install in MCUboot test mode. This reproduces the **1.0.0** behavior. A reset rolls back the trial until you explicitly confirm the running image. Deep sleep stays disabled in that binary even after manual confirmation.
+
+```bash
+bash scripts/build.sh ../rainy75-zmk --test-image
+bash scripts/build.sh ../rainy75-sk75-zmk --rf24g --test-image
+```
+
+Choose the command for your port. All supported profiles accept this flag. Look for `rainy75-predict-test.bin` under `artifacts/test/` with the usual profile subdirectory, e.g. `artifacts/test/rf24g/compact-ram/` for the default dongle build.
 
 ## Behavior and limitations
 

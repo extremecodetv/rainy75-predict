@@ -3,6 +3,10 @@
 set -euo pipefail
 port=${1:?Expected the prepared port path}
 variant=${2:?Expected usb-ble or rf24g}
+if [[ ${GITHUB_REF_TYPE:-} == tag && $GITHUB_REF_NAME != "v$(<VERSION)" ]]; then
+    echo "Tag $GITHUB_REF_NAME does not match VERSION" >&2
+    exit 1
+fi
 case "$variant" in
     usb-ble) profiles=(standard compact compact-ram); flags=(); root=artifacts ;;
     rf24g)   profiles=(compact compact-ram); flags=(--rf24g); root=artifacts/rf24g ;;
@@ -45,7 +49,13 @@ commit=$(git rev-parse HEAD)
     echo '| --- | ---: | ---: | ---: |'
 } >> "$GITHUB_STEP_SUMMARY"
 
+# Exercise the opt-in manual-confirm build on each port. Never package it.
+echo "::group::Check $variant developer trial"
+bash scripts/build.sh "$port" "${flags[@]}" --profile compact-ram --test-image
+echo "::endgroup::"
+
 # Profiles share generated sources. Only separate runners may build in parallel.
+mkdir -p artifacts/packages
 for profile in "${profiles[@]}"; do
     echo "::group::Build $variant $profile"
     bash scripts/build.sh "$port" "${flags[@]}" --profile "$profile"
@@ -53,9 +63,10 @@ for profile in "${profiles[@]}"; do
     out=$root
     if [[ $profile != standard ]]; then out+="/$profile"; fi
     package="artifacts/packages/$profile"
-    image="rainy75-ansi-$variant-$profile-test.bin"
-    mkdir -p "$package"
-    cp "$out/rainy75-predict-test.bin" "$package/$image"
+    image="rainy75-ansi-$variant-$profile.bin"
+    # Refuse to mix a previous run's files into a release.
+    mkdir "$package"
+    cp "$out/rainy75-predict.bin" "$package/$image"
     cp "$out/memory.json" "$package/"
     cp -R "$licenses" "$package/licenses"
     {
@@ -63,6 +74,8 @@ for profile in "${profiles[@]}"; do
         echo
         echo "**Experimental MCUboot application. Flashing over stock firmware can brick the keyboard.**"
         echo "Use a compatible MCUboot test slot with a known-good fallback. This image has no cryptographic signature."
+        echo "This build automatically confirms itself about five seconds after initialization. Once confirmed, a reset will no longer roll it back."
+        echo "Rainy75 deep sleep is enabled. For manual confirmation, build locally with --test-image."
         echo
         echo "Source and precautions: https://github.com/$GITHUB_REPOSITORY/blob/$commit/docs/build.md"
         echo "Port revision: $(git -C "$port" rev-parse HEAD)"
@@ -73,7 +86,8 @@ for profile in "${profiles[@]}"; do
     (
         cd "$package"
         jq -er --arg profile "$profile" --arg variant "$variant" --arg image "$image" '
-            select(.profile == $profile and .rf24g == ($variant == "rf24g"))
+            select(.profile == $profile and .rf24g == ($variant == "rf24g")
+                   and .manual_confirm == false and .deep_sleep == true)
             | .image_sha256 + "  " + $image' memory.json > SHA256SUMS
         sha256sum --check SHA256SUMS
         jq -r '"| \(.profile) | \(.image_size) | \(.free_for_growth) | \(.static_ram_free) |"' \

@@ -1,4 +1,4 @@
-"""Verify an offline Rainy75 test application and print its byte budgets as JSON."""
+"""Verify a Rainy75 application, its boot policy and its byte budgets."""
 import argparse
 import hashlib
 import json
@@ -18,6 +18,7 @@ IMAGE_LIMIT = (112 - 2) * 4096
 PROFILES = {"standard": (3, 4096), "compact": (1, 4096), "compact-ram": (1, 1024)}
 MODEL_SHA256 = HASHES["switch25.bin"]
 WORDS_SHA256 = HASHES["words.bin"]
+VERSION = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
 
 
 def require(condition, message):
@@ -30,6 +31,8 @@ def verify_image(image, raw):
     magic, load, header, protected, size, flags = struct.unpack_from("<IIHHII", image)
     require((magic, load, header, protected, flags) == (0x96F3B83D, 0, 512, 0, 0),
             "unexpected MCUboot application header")
+    major, minor, revision, build = struct.unpack_from("<BBHI", image, 20)
+    require(f"{major}.{minor}.{revision}" == VERSION and build == 0, "wrong MCUboot version")
     end = header + size
     require(end == len(raw) and image[header:end] == raw[header:], "payload mismatch")
     # This port uses a single SHA-256 TLV. No trailer, padding or confirmation
@@ -38,7 +41,7 @@ def verify_image(image, raw):
             "unexpected MCUboot TLV, digest or trailer")
 
 
-def verify_elf(elf, image, ilm_used, rf24g):
+def verify_elf(elf, image, ilm_used, rf24g, test_image):
     kv = elf.get_section_by_name(".ms_kv")
     require(kv is not None and kv["sh_type"] == "SHT_NOBITS" and kv["sh_size"] == 33280
             and kv["sh_addr"] + kv["sh_size"] <= ilm_used and kv["sh_addr"] % 8 == 0,
@@ -51,6 +54,12 @@ def verify_elf(elf, image, ilm_used, rf24g):
         require(len(hits) == 1 and hits[0]["st_size"] > 0, f"invalid symbol {name}")
         return hits[0]
 
+    symbol("mcuboot_confirm_init")
+    symbol("confirm_work_handler")
+    if test_image:
+        require(not table.get_symbol_by_name("sleep_policy_should_sleep"), "trial includes sleep policy")
+    else:
+        symbol("sleep_policy_should_sleep")
     symbol("rp_render_hints")
     for name in ("rp_ble_ready", "rp_ble_start", "rp_delivery_valid", "hog_svc", "hog_work_q"):
         symbol(name)
@@ -97,10 +106,11 @@ def main():
     parser.add_argument("build_log", type=Path)
     parser.add_argument("--profile", choices=PROFILES, default="standard")
     parser.add_argument("--rf24g", action="store_true")
+    parser.add_argument("--test-image", action="store_true")
     args = parser.parse_args()
     app = args.build_dir / "zephyr"
     config = set((app / ".config").read_text().splitlines())
-    for key in ("RAINY75_MCUBOOT_MANUAL_CONFIRM", "RAINY_RGB_ANSI_LEDMAP", "BT_HCI_B91_CTLR_OPEN",
+    for key in ("BOOTLOADER_MCUBOOT", "IMG_MANAGER", "WDT_B91", "RAINY_RGB_ANSI_LEDMAP", "BT_HCI_B91_CTLR_OPEN",
                 "ZMK_BLE", "ZMK_BLE_PASSKEY_ENTRY", "ZMK_USB", "LOG", "LOG_BACKEND_UART",
                 "ZMK_STUDIO_TRANSPORT_UART", "ZMK_STUDIO_TRANSPORT_BLE",
                 "MCUMGR_TRANSPORT_UART", "MCUMGR_TRANSPORT_BT", "RGB_MGMT", "OPENLL_MGMT"):
@@ -111,8 +121,13 @@ def main():
     for key, size in (("LOG_BUFFER_SIZE", buffer_size), ("LOG_PROCESS_THREAD_STACK_SIZE", 1024),
                       ("ZMK_BLE_THREAD_STACK_SIZE", 1024), ("USB_CDC_ACM_RINGBUF_SIZE", 4096)):
         require(f"CONFIG_{key}={size}" in config, f"{args.profile} requires {key}={size}")
-    for key in ("RAINY75_SLEEP", "ZMK_SLEEP"):
-        require(f"CONFIG_{key}=y" not in config, f"{key} must be disabled")
+    manual = "CONFIG_RAINY75_MCUBOOT_MANUAL_CONFIRM=y" in config
+    sleep = "CONFIG_RAINY75_SLEEP=y" in config
+    require(manual == args.test_image, "wrong MCUboot confirmation mode")
+    require(sleep == (not args.test_image), "wrong Rainy75 deep sleep mode")
+    if sleep:
+        require("CONFIG_PM_DEVICE_SYSTEM_MANAGED=y" in config, "missing device suspend support")
+    require("CONFIG_ZMK_SLEEP=y" not in config, "ZMK_SLEEP must be disabled")
     cache = (args.build_dir / "CMakeCache.txt").read_text()
     require("-DRAINY75_ANSI" in cache and "-DSK75_BOARD" not in cache, "Rainy75 ANSI keymap")
     require(("CONFIG_RAINY75_RF_24G=y" in config) == args.rf24g and
@@ -135,8 +150,9 @@ def main():
 
     regions = {}
     log = args.build_log.read_text(errors="replace")
-    for name, used, kib in re.findall(r"^\s*(RAM_ILM|ROM|RAM):\s+(\d+) B\s+(\d+) KB", log, re.M):
-        total, used = int(kib) * 1024, int(used)
+    # GNU ld switches to KB when the used byte count is an exact multiple of 1024.
+    for name, used, unit, kib in re.findall(r"^\s*(RAM_ILM|ROM|RAM):\s+(\d+) (K?B)\s+(\d+) KB", log, re.M):
+        total, used = int(kib) * 1024, int(used) * (1024 if unit == "KB" else 1)
         regions[name] = {"total": total, "used": used, "free": total - used}
     for name, kib in (("RAM", 128), ("RAM_ILM", 128), ("ROM", 448)):
         require(name in regions and regions[name]["total"] == kib * 1024
@@ -147,9 +163,10 @@ def main():
     require(len(raw) == regions["ROM"]["used"], "linker log and binary sizes differ")
     verify_image(image, raw)
     with (app / "zmk.elf").open("rb") as stream:
-        model = verify_elf(ELFFile(stream), image, regions["RAM_ILM"]["used"], args.rf24g)
+        model = verify_elf(ELFFile(stream), image, regions["RAM_ILM"]["used"], args.rf24g, args.test_image)
     print(json.dumps({
-        "profile": args.profile, "rf24g": args.rf24g,
+        "version": VERSION, "profile": args.profile, "rf24g": args.rf24g,
+        "manual_confirm": manual, "deep_sleep": sleep,
         "log_level": level, "log_buffer_bytes": buffer_size,
         "unit": "bytes", "regions": regions, "image_size": len(image),
         "image_sha256": hashlib.sha256(image).hexdigest(),
