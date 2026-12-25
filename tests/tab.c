@@ -1,4 +1,4 @@
-/* Compile the production behavior with an instrumented USB endpoint. */
+/* Exercise the physical Tab binding and dispatch to exactly one driver. */
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,7 +49,23 @@ bool rf24g_is_enabled(void) { return radio; }
 bool rp_usb_injecting(void);
 #endif
 
-unsigned rp_accept(char *out) {
+static enum rp_output active_output(void) {
+#ifdef CONFIG_RAINY75_RF_24G
+    if (radio) return RP_RF;
+#endif
+    if (endpoint.transport == ZMK_TRANSPORT_BLE) return RP_BLE;
+    return endpoint.transport == ZMK_TRANSPORT_USB && !nohid && status != USB_DC_SUSPEND
+               ? RP_USB : RP_NONE;
+}
+
+static enum rp_output target, started;
+static uint8_t wireless_keys[RP_SUFFIX_MAX];
+static unsigned wireless_count;
+static bool reject;
+unsigned rp_accept(char *out, struct rp_delivery *delivery) {
+    target = active_output();
+    if (target == RP_NONE) return 0;
+    *delivery = (struct rp_delivery){target, 123};
     ++attempts;
     size_t n = strlen(offer);
     if (n <= RP_SUFFIX_MAX) {
@@ -58,6 +74,29 @@ unsigned rp_accept(char *out) {
     offer = "";
     return n;
 }
+
+bool rp_delivery_valid(uint32_t token) {
+    return token == 123 && active_output() == target && rp_keyboard_idle();
+}
+
+static bool wireless_start(enum rp_output output, const uint8_t *keys, unsigned n, uint32_t token) {
+    CHECK(!count && !started && output == target && rp_delivery_valid(token));
+    CHECK(n && n <= sizeof wireless_keys);
+    started = output;
+    if (reject) return false;
+    memcpy(wireless_keys, keys, n);
+    wireless_count = n;
+    return true;
+}
+
+bool rp_ble_start(const uint8_t *keys, unsigned n, uint32_t token) {
+    return wireless_start(RP_BLE, keys, n, token);
+}
+#ifdef CONFIG_RAINY75_RF_24G
+bool rp_rf_start(const uint8_t *keys, unsigned n, uint32_t token) {
+    return wireless_start(RP_RF, keys, n, token);
+}
+#endif
 
 static int zmk_hid_keyboard_press(zmk_key_t key) {
 #ifdef CONFIG_RAINY75_RF_24G
@@ -100,6 +139,8 @@ static int raise_zmk_keycode_state_changed_from_encoded(int key, bool down, int 
 
 static void press(unsigned position, const char *suggestion) {
     events = attempts = count = 0;
+    started = RP_NONE;
+    wireless_count = 0;
     offer = suggestion;
     struct zmk_behavior_binding_event event = {position, 45};
     CHECK(tab_api.binding_pressed(NULL, event) == ZMK_BEHAVIOR_OPAQUE);
@@ -119,7 +160,7 @@ static void fallback(unsigned position, const char *suggestion, unsigned expecte
     CHECK(events == 1 && count == 0 && attempts == expected_attempts);
     offer = "late"; /* A suggestion appearing mid-hold must not eat the release. */
     release(position);
-    CHECK(events == 2 && count == 0 && attempts == expected_attempts);
+    CHECK(events == 2 && count == 0 && attempts == expected_attempts && !started);
 }
 
 static void accept_word(const char *suggestion, unsigned expected_reports) {
@@ -129,15 +170,36 @@ static void accept_word(const char *suggestion, unsigned expected_reports) {
     CHECK(!events && attempts == 1 && count == expected_reports);
 }
 
+static void test_wireless(enum rp_output output) {
+    fallback(30, "", 1);
+    fallback(31, "word", 0);
+    mods = 2; fallback(30, "rrow", 0); mods = 0;
+    report.body.keys[1] = 4; fallback(30, "tn", 0); report.body.keys[1] = 0;
+    fallback(30, "a ", 1);
+    accept_word("rrow", 0);
+    CHECK(started == output && wireless_count == 4 &&
+          !memcmp(wireless_keys, (uint8_t[]){21,21,18,26}, 4));
+    nohid = 1;
+    accept_word("abcdefghijklmnop", 0);
+    CHECK(started == output && wireless_count == 16);
+    for (unsigned i = 0; i < wireless_count; ++i) CHECK(wireless_keys[i] == 4 + i);
+    nohid = 0;
+    reject = true;
+    accept_word("tn", 0); /* No unexpected focus change if submission fails. */
+    CHECK(started == output && !wireless_count);
+    reject = false;
+    press(30, ".nth");
+    CHECK(!events && !count && started == output && wireless_count == 4 &&
+          !memcmp(wireless_keys, (uint8_t[]){0x37,17,23,11}, 4));
+}
+
 static void test_ble_tab(void) {
     /* Keep USB ready to exercise BLE selection with the cable still attached. */
     endpoint.transport = ZMK_TRANSPORT_BLE;
-    fallback(30, "rrow", 0);
-    press(30, ".nth");
-    CHECK(events == 1 && count == 0 && attempts == 0);
+    test_wireless(RP_BLE);
     endpoint.transport = ZMK_TRANSPORT_USB;
     release(30);
-    CHECK(events == 2 && count == 0 && attempts == 0);
+    CHECK(!events && !count && attempts == 1);
 
     /* Switch after either half of the first USB key pair. Drop the tail. */
     for (unsigned i = 1; i <= 2; ++i) {
@@ -146,7 +208,7 @@ static void test_ble_tab(void) {
         CHECK(endpoint.transport == ZMK_TRANSPORT_BLE);
         CHECK(reports[0] == 4 && !reports[1]);
         switch_at = 0;
-        fallback(30, "b", 0);
+        fallback(30, "", 1);
         endpoint.transport = ZMK_TRANSPORT_USB;
     }
     switch_at = 1;
@@ -163,19 +225,17 @@ static void test_ble_tab(void) {
 static void test_rf_tab(void) {
     /* The driver can own the report while ZMK still selects USB. */
     radio = true;
-    fallback(30, "rrow", 0);
-    press(30, ".nth");
-    CHECK(events == 1 && count == 0 && attempts == 0);
+    test_wireless(RP_RF);
     radio = false;
     release(30);
-    CHECK(events == 2 && count == 0 && attempts == 0);
+    CHECK(!events && !count && attempts == 1);
 
     for (unsigned i = 1; i <= 2; ++i) {
         radio_at = i;
         accept_word("ab", 2);
         CHECK(radio && reports[0] == 4 && !reports[1]);
         radio_at = 0;
-        fallback(30, "b", 0);
+        fallback(30, "", 1);
         radio = false;
     }
     radio_at = 1;

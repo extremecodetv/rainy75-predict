@@ -11,9 +11,9 @@ python3 scripts/profile.py "$root" "$port"
 rgb="$port/src/rainy_rgb"
 gen=.work/generated
 mock=.work/tab-mock
-mkdir -p "$mock"/{zephyr/sys,drivers,zmk/events}
+mkdir -p "$mock"/{zephyr/sys,zephyr/bluetooth,drivers,zmk/events}
 # Tests provide in-memory Zephyr and ZMK interfaces for the production adapters.
-for h in zephyr/{device,kernel,sys/atomic} drivers/behavior zmk/{behavior,ble,endpoints,event_manager,hid,hid_indicators,keymap,usb,usb_hid} \
+for h in zephyr/{device,kernel,sys/atomic,bluetooth/conn,bluetooth/gatt} drivers/behavior zmk/{behavior,ble,endpoints,event_manager,hid,hid_indicators,keymap,usb,usb_hid} \
     zmk/events/{ble_active_profile,ble_auth_state,endpoint,keycode_state,layer_state,usb_conn_state}_changed; do
     touch "$mock/$h.h"
 done
@@ -46,6 +46,7 @@ run_test() {
 }
 
 run_test test_tab -Wno-unused-parameter -I"$mock" -Isrc tests/tab.c
+run_test test_ble -I"$mock" -Isrc tests/ble.c
 run_test test_adapter -Wno-unused-parameter -I"$mock" -Isrc -I"$rgb" tests/adapter.c \
     src/{session,lighting}.c "$rgb/led_map.c"
 rgb_sources=("$rgb"/{color,effects,led_map,overlay,ble_status,lighting}.c src/lighting.c)
@@ -57,6 +58,8 @@ if [[ -f $root/zmk/src/rf_24g/zmk_24g.h ]]; then
     run_test test_adapter_rf24g "${radio[@]}" -Wno-unused-parameter -I"$mock" -Isrc -I"$rgb" \
         tests/adapter.c src/{session,lighting}.c "$rgb/led_map.c"
     run_test test_proto_rf24g "$rf/tests/test_proto.c" "$rf/proto.c"
+    run_test test_radio -Isrc -I"$rf" tests/radio.c "$rf/proto.c"
+    run_test test_radio_nkro -DRF24G_KBD_STATE_LEN=15u -Isrc -I"$rf" tests/radio.c "$rf/proto.c"
     run_test test_overlay_rf24g "${radio[@]}" -I"$rgb" "$rgb/tests/test_overlay.c" "${rgb_sources[@]}"
     run_test test_cue_rf24g "${radio[@]}" -Isrc -I"$rgb" tests/cue.c "${rgb_sources[@]}"
 fi

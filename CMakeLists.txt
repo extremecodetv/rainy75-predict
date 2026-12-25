@@ -12,6 +12,6 @@ if(CONFIG_RAINY75_RF_24G)
   zephyr_library_include_directories("${RAINY_ROOT}/zmk/src")
 endif()
 zephyr_library_sources(src/predict.c src/lighting.c src/session.c src/adapter.c
-                       src/complete.c src/ruwords.c src/tab.c "${GEN}/words.c"
+                       src/complete.c src/ruwords.c src/tab.c src/ble.c "${GEN}/words.c"
                        "${GEN}/model.c" "${GEN}/assets.c")
 zephyr_library_compile_options(-fstack-usage)

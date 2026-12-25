@@ -1,6 +1,6 @@
 # Rainy75 Predict
 
-GPT-T9 is a **36 KB bilingual transformer** that runs on the **Wobkey Rainy 75 Pro**. For this experiment, we trained one model from scratch on **English and Russian** word lists. It lights up the three most likely next keys. On USB, tap a glowing **Tab** to finish a word.
+GPT-T9 is a **36 KB bilingual transformer** that runs on the **Wobkey Rainy 75 Pro**. For this experiment, we trained one model from scratch on **English and Russian** word lists. It lights up the three most likely next keys. Tap **Tab** when it glows cyan to finish a word over USB, Bluetooth or the optional 2.4 GHz dongle.
 
 ![Animated Rainy 75 Pro showing R, U and N after “see you tomo”, then adding “rrow” when Tab is pressed](docs/rainy75.gif)
 
@@ -15,21 +15,23 @@ This experimental [ZMK](https://github.com/zmkfirmware/zmk) module targets the *
 1. Select the **GPT-T9** lighting effect.
    - **[Lighting Studio](https://extremecodetv.github.io/rainy75-predict/)** — Use Chrome or Edge to connect via USB or Bluetooth. Turn on lighting, select **GPT-T9** and click **Apply to keyboard**.
    - **On the keyboard** — Turn on the backlight with **Fn + Backspace** if needed. Hold **Fn** and tap **Backslash** (above Enter) until **G, P, T and 9** light up. Release **Fn** to see them pulse and fade.
-2. Type `see you tomo`. Release the keys and pause. On USB, tap **Tab** when it lights up to get `see you tomorrow`. Keep typing to dismiss the suggestion.
+2. With Caps Lock off, type `see you tomo`. Release all keys and pause. Tap **Tab** while it glows cyan to get `see you tomorrow`. Keep typing to dismiss the suggestion.
 
 Hints start automatically with **GPT-T9**. Individual hints fade, but you can pause as long as you like and resume typing. Switching outputs clears the previous word. The next letter starts fresh predictions. To stop hints, choose another effect or turn off the backlight.
 
-| Selected output | Next-letter hints | Tab |
-| --- | --- | --- |
-| USB | Yes | Accepts a visible offer on GPT-T9 |
-| Bluetooth | Yes | Always works as regular Tab |
-| [2.4 GHz dongle](docs/build.md#24-ghz-dongle) (optional) | Yes | Always works as regular Tab |
+| Selected output | When GPT-T9 can offer a completion |
+| --- | --- |
+| USB | The host is ready to receive keyboard reports. |
+| Bluetooth | The connection is encrypted and the host has subscribed to keyboard notifications. |
+| [2.4 GHz dongle](docs/build.md#24-ghz-dongle) (optional) | The paired receiver has recently acknowledged a packet. |
+
+Until the link is ready, you may still see letter hints. Without a fresh cyan offer, **Tab** works normally. The keyboard sends the ending only to the host you were typing on. Switching outputs, losing the connection or pressing another key during completion can leave a partial word.
 
 On the original build, **Fn + F4** toggles USB and Bluetooth. In the optional **`--rf24g`** build, **Fn + F4** toggles the stock Evision dongle and **Fn + Home** cycles USB → 2.4 GHz → Bluetooth. You can keep the cable plugged in for power while typing wirelessly.
 
 ## One model, two layouts
 
-The keyboard sees physical keys. The OS decides which characters they produce. With the standard Russian layout active, press the keys labelled `G H B D` on a US keyboard. The model predicts **T, K, S**. On USB, accepting the offer sends **T** and **N** to finish the Russian greeting. With US English active, the same six keystrokes produce `ghbdtn`.
+The keyboard sees physical keys. The OS decides which characters they produce. With the standard Russian layout active, press the keys labelled `G H B D` on a US keyboard. The model predicts **T, K, S**. Accepting the offer sends **T** and **N** to finish the Russian greeting. With US English active, the same six keystrokes produce `ghbdtn`.
 
 The [model](models/switch25.bin) gets no layout signal and can guess wrong. A separate [dictionary search](src/complete.c) skips ambiguous prefixes and ranks possible endings after a 350 ms pause.
 
@@ -54,7 +56,7 @@ Use a fresh output directory for each run. See the [full 24,000-step recipe](tra
 
 The [compact build](docs/build.md#build-profiles) frees **20,628 bytes of flash** by reducing firmware diagnostics. Use `--profile compact-ram` to also shrink the log buffer. Both keep the full model and both dictionaries. The default `standard` build preserves the original logging settings.
 
-We tested the [2.4 GHz build](docs/build.md#24-ghz-dongle) on a Rainy 75 Pro ANSI with the stock Evision receiver (`320F:5088`). Wireless typing and GPT-T9 letter hints worked with the USB cable unplugged. Earlier builds also passed USB hint and completion tests. Bluetooth hints still need a physical typing test. See [measurements and test coverage](docs/benchmarks.md).
+**Wireless Tab completion still needs a [physical test](docs/build.md#check-completion-on-hardware).** Earlier firmware supported completion only over USB. On a Rainy 75 Pro ANSI, we verified USB hints and completion, plus wireless typing and hints through the stock Evision receiver (`320F:5088`) with the cable unplugged. Bluetooth hints also await a physical typing test. See [measurements and test coverage](docs/benchmarks.md).
 
 > [!WARNING]
 > This is a development build with sleep disabled and manual MCUboot confirmation. Read the [hardware precautions](docs/build.md#hardware-precautions) before any trial. The predictor runs locally and keeps no typing log, but it cannot recognize password fields. The LEDs can reveal clues about your input.

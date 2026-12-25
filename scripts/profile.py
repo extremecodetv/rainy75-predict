@@ -94,10 +94,27 @@ def dongle(text):
     text = replace_once(text, anchor, """\
 extern void rp_rf_changed(uint8_t state);
 extern bool rp_usb_injecting(void);
+static void rp_rf_reset(bool handover);
 
 """ + anchor)
     status = "\trrgb_overlay_set_rf24g(st, rrgb_now());"
-    text = replace_once(text, status, "\trp_rf_changed(st);\n" + status)
+    text = replace_once(text, status, "\trp_rf_reset(true);\n\trp_rf_changed(st);\n" + status)
+    # Keep the Evision queue private. Only its normal mode can emit a suffix.
+    code = (Path(__file__).resolve().parents[1] / "src/radio.inc").read_text(encoding="utf-8")
+    marker = "/* Sync current ZMK keyboard & consumer HID reports"
+    text = replace_once(text, marker, code + "\n" + marker)
+    # On a corrupt RX frame the port may return without filling the result.
+    text = replace_once(text, "struct rf24g_rx_result res;", "struct rf24g_rx_result res = {0};")
+    ack = "\t\t\tcommit_acked_report(&ack_candidate);"
+    text = replace_once(text, ack, ack + "\n\t\t\trp_rf_ack(&ack_candidate, res.kind == RF24G_RX_SHORT_ACK);")
+    # Give the active receiver a chance to release a synthetic key before
+    # the radio stops or switches to a different access code.
+    text = replace_once(text, "\t\tg_enabled = false;", "\t\trp_rf_leave();\n\t\tg_enabled = false;")
+    for signature in ("rf24g_begin_pairing(void)", "rf24g_set_pair_id(uint32_t pair_id)"):
+        start = "int " + signature + "\n{"
+        text = replace_once(text, start, start + "\n\tif (g_enabled) rp_rf_leave();")
+    tick = "\trf24g_sync_hid_reports(force_resync);"
+    text = replace_once(text, tick, tick + "\n\trp_rf_tick();")
     # The 1 ms RF poller reads the same HID buffer as USB. Keep an outstanding
     # resync request for the next tick if a USB press/release is in progress.
     sync = """\
@@ -108,6 +125,7 @@ static void rf24g_sync_hid_reports(bool force_resync)
 \t}
 """
     return replace_once(text, sync, sync + """\
+\tif (force_resync) rp_rf_reset(false);
 \tif (rp_usb_injecting()) {
 \t\tif (force_resync) {
 \t\t\tg_state.resync_needed = true;
@@ -129,7 +147,7 @@ def configurator(text):
     text = replace_once(text, '"heatmap", "speedcolour"];', '"heatmap", "speedcolour", "gpt-t9"];')
     anchor = '    walker: ["Walker (diagnostic)",'
     return replace_once(text, anchor,
-                        '    "gpt-t9": ["GPT-T9", "Type to see next-letter hints. Tab completion requires USB."],\n'
+                        '    "gpt-t9": ["GPT-T9", "Type to see next-letter hints. Tap a glowing Tab to finish a word."],\n'
                         + anchor)
 
 

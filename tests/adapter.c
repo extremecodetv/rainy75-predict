@@ -35,7 +35,7 @@ static struct rrgb pixels[83];
 #define USB_DC_SUSPEND 1
 #define zmk_ble_passkey_entry_active() pairing
 #define zmk_hid_get_explicit_mods() 0
-#define zmk_hid_indicators_get_current_profile() caps
+#define zmk_hid_indicators_get_current_profile() (caps ? BIT(HID_USAGE_LED_CAPS_LOCK - 1) : 0u)
 #define HID_USAGE_LED_CAPS_LOCK 2
 #define HID_USAGE_KEY 7
 #define BIT(n) (1u << (n))
@@ -61,6 +61,18 @@ static bool radio;
 bool rf24g_is_enabled(void) { return radio; }
 #endif
 #include "../src/adapter.c"
+
+static struct rp_delivery delivery;
+static bool ble_ready = true, held;
+bool rp_ble_ready(void) { return ble_ready; }
+bool rp_keyboard_idle(void) { return !held; }
+static unsigned accept_offer(char *out) { return rp_accept(out, &delivery); }
+#ifdef CONFIG_RAINY75_RF_24G
+static bool rf_ready = true;
+static uint32_t peer = 77;
+bool rp_rf_ready(void) { return rf_ready; }
+uint32_t rf24g_get_pair_id(void) { return peer; }
+#endif
 
 static bool lighting = true;
 uint32_t rrgb_param_get(uint8_t p) { return p == RRGB_P_VAL ? 200 : p == RRGB_P_ON ? lighting : 1; }
@@ -123,25 +135,25 @@ static void test_auto_hints(void) {
     rp_lighting_changed();
     effect = "gpt-t9";
     rp_lighting_changed();
-    CHECK(!rp_accept(out) && !session.length && !session.offered);
+    CHECK(!accept_offer(out) && !session.length && !session.offered);
     type_prefix();
     lighting = false;
     rp_lighting_changed();
-    CHECK(!rp_accept(out) && !session.offered);
+    CHECK(!accept_offer(out) && !session.offered);
     check_blocked();
     lighting = true;
     rp_lighting_changed();
     type_prefix();
     direct = true;
     rp_lighting_changed();
-    CHECK(!rp_accept(out) && !session.offered);
+    CHECK(!accept_offer(out) && !session.offered);
     direct = false;
     type_prefix();
     uint32_t generation = session.generation;
     key(0xe1, true); key(0xe5, true);
     key(0xe1, false); key(0xe5, false);
     render();
-    CHECK(!rp_accept(out) && !pixels[rp_led(' ')].g && !pixels[rp_led(' ')].r);
+    CHECK(!accept_offer(out) && !pixels[rp_led(' ')].g && !pixels[rp_led(' ')].r);
     CHECK(session.generation == generation && !strcmp(session.prefix, "ghbd"));
     now += 60000;
     key(4, true); key(4, false);
@@ -149,7 +161,7 @@ static void test_auto_hints(void) {
     CHECK(job.key == 'a' && job.generation == generation && !strcmp(session.prefix, "ghbda"));
     rp_publish(&session, job, (struct rp_hint){{'b', 'c', 'd'}}, now);
     render();
-    CHECK(pixels[rp_led('b')].g == 32 && !rp_accept(out));
+    CHECK(pixels[rp_led('b')].g == 32 && !accept_offer(out));
     /* A changed profile also cancels a prediction still in flight. */
     effect = "rain";
     rp_lighting_changed();
@@ -160,20 +172,88 @@ static void test_auto_hints(void) {
     CHECK(!pixels[rp_led('b')].g && !session.has_context);
 }
 
+static void finish_prefix(enum rp_output output) {
+    char out[RP_SUFFIX_MAX + 1];
+    CHECK(session.shown && pixels[rp_led('\t')].g);
+    CHECK(accept_offer(out) == 2 && !strcmp(out, "tn") && delivery.output == output);
+    CHECK(rp_delivery_valid(delivery.token) && !accept_offer(out));
+}
+
+static void test_ble(void) {
+    char out[RP_SUFFIX_MAX + 1];
+    endpoint.transport = ZMK_TRANSPORT_BLE;
+    suspended = true;
+    ble_ready = false;
+    type_prefix();
+    CHECK(!lookups && !session.offered && !pixels[rp_led('\t')].g && !accept_offer(out));
+    now += RP_HINT_MS;
+    render();
+    CHECK(!pixels[rp_led('t')].g);
+    observe(NULL); /* Endpoint, profile, auth, USB or layer event. */
+    CHECK(!session.has_context && !session.length);
+    ble_ready = true;
+    type_prefix();
+    finish_prefix(RP_BLE);
+    CHECK(lookups == 1);
+    observe(NULL);
+    CHECK(!rp_delivery_valid(delivery.token));
+
+    suspended = false;
+    usb_ready = true;
+    type_prefix(); /* Connected cable, BLE output. */
+    finish_prefix(RP_BLE);
+    ++profile;
+    CHECK(!rp_delivery_valid(delivery.token));
+    endpoint.ble.profile_index = profile;
+    CHECK(!rp_delivery_valid(delivery.token));
+    type_prefix();
+    endpoint.ble.profile_index = ++profile; /* Even before a profile event. */
+    CHECK(!accept_offer(out));
+    render();
+    CHECK(!pixels[rp_led('t')].g && !session.shown);
+    observe(NULL);
+
+    caps = true;
+    type_prefix();
+    CHECK(!session.offered && !accept_offer(out));
+    observe(NULL);
+    caps = false;
+    type_prefix();
+    ble_ready = false;
+    CHECK(!accept_offer(out));
+    render();
+    CHECK(!session.shown && pixels[rp_led('t')].g);
+    ble_ready = true;
+    CHECK(!accept_offer(out)); /* Wait for another visible frame. */
+    render();
+    finish_prefix(RP_BLE);
+    now += RP_DELIVERY_MS;
+    CHECK(!rp_delivery_valid(delivery.token));
+
+    type_prefix();
+    finish_prefix(RP_BLE);
+    key(4, true); key(4, false);
+    CHECK(!rp_delivery_valid(delivery.token));
+    pairing = true; check_blocked();
+    pairing = false; suppress = true; check_blocked();
+    suppress = false; direct = true; check_blocked();
+    direct = false;
+}
+
 #ifdef CONFIG_RAINY75_RF_24G
 static void test_rf_hints(void) {
     char out[RP_SUFFIX_MAX + 1];
-    int before = lookups;
     observe(NULL);
     type_prefix();
-    CHECK(lookups == before + 1 && session.shown);
+    CHECK(session.shown);
     radio = true; /* USB still selected and ready, even before the RF callback. */
-    CHECK(!rp_accept(out));
+    CHECK(!accept_offer(out));
     rp_rf_changed(RRGB_RF24G_PAIRING);
     check_blocked();
     rp_rf_changed(RRGB_RF24G_ACTIVE);
+    rf_ready = false;
     type_prefix();
-    CHECK(!can_offer() && !session.offered && !pixels[rp_led('\t')].g && !rp_accept(out));
+    CHECK(!session.offered && !pixels[rp_led('\t')].g && !accept_offer(out));
 
     key(4, true); key(4, false);
     struct rp_job old = rp_take(&session);
@@ -181,22 +261,36 @@ static void test_rf_hints(void) {
     rp_rf_changed(RRGB_RF24G_PAIRING);
     CHECK(!session.has_context && session.generation != old.generation);
     check_blocked();
-    endpoint.transport = ZMK_TRANSPORT_NONE;
-    usb_ready = false;
     rp_rf_changed(RRGB_RF24G_ACTIVE);
+    rf_ready = true;
+    caps = true; /* USB Caps Lock is unrelated to the receiver. */
     type_prefix();
     rp_publish(&session, old, (struct rp_hint){{'a', 'b', 'c'}}, now);
     render();
-    CHECK(lookups == before + 1 && pixels[rp_led('t')].g && !pixels[rp_led('\t')].g);
-
+    CHECK(pixels[rp_led('t')].g);
+    finish_prefix(RP_RF);
+    ++peer;
+    CHECK(!rp_delivery_valid(delivery.token));
+    caps = false;
+    endpoint.transport = ZMK_TRANSPORT_NONE;
+    usb_ready = false;
+    type_prefix();
+    finish_prefix(RP_RF);
+    rp_rf_changed(RRGB_RF24G_PAIRING);
+    CHECK(!rp_delivery_valid(delivery.token));
+    rp_rf_changed(RRGB_RF24G_ACTIVE);
+    type_prefix();
+    rf_ready = false;
+    CHECK(!accept_offer(out));
+    rf_ready = true;
     radio = false;
     endpoint.transport = ZMK_TRANSPORT_USB;
     usb_ready = true;
-    CHECK(!can_offer());
+    CHECK(!accept_offer(out));
     rp_rf_changed(RRGB_RF24G_OFF);
-    CHECK(!session.has_context && !session.length && !rp_accept(out));
+    CHECK(!session.has_context && !session.length && !accept_offer(out));
     type_prefix();
-    CHECK(lookups == before + 2 && rp_accept(out) == 2 && !strcmp(out, "tn"));
+    finish_prefix(RP_USB);
 }
 #endif
 
@@ -210,7 +304,7 @@ int main(void) {
     CHECK(!pixels[rp_led('g')].g);
     effect = "gpt-t9";
     render(); rp_profile_draw(pixels, 83, 32, true);
-    CHECK(pixels[rp_led('g')].g == 32 && !session.has_context && !rp_accept(out));
+    CHECK(pixels[rp_led('g')].g == 32 && !session.has_context && !accept_offer(out));
     effect = "solid";
     render(); rp_profile_draw(pixels, 83, 32, true);
     CHECK(!pixels[rp_led('g')].g);
@@ -219,47 +313,32 @@ int main(void) {
     render(); rp_profile_draw(pixels, 83, 32, false);
     CHECK(pixels[rp_led('p')].r == 32 && !pixels[rp_led('\t')].g);
     check_blocked();
-    endpoint.transport = ZMK_TRANSPORT_BLE;
-    suspended = true;
-    type_prefix();
-    CHECK(!lookups && !session.offered && !pixels[rp_led('\t')].g && !rp_accept(out));
-    now += RP_HINT_MS;
-    render();
-    CHECK(!pixels[rp_led('t')].g);
-
-    observe(NULL); /* Endpoint, profile, auth, USB or layer event. */
-    CHECK(!session.has_context && !session.length);
-    suspended = false;
-    usb_ready = true;
-    type_prefix(); /* Connected cable, BLE output. */
-    CHECK(!lookups && !can_offer() && !pixels[rp_led('\t')].g);
-    ++profile;
-    render();
-    CHECK(!pixels[rp_led('t')].g);
-    observe(NULL);
-    endpoint.ble.profile_index = profile;
-    pairing = true; check_blocked();
-    pairing = false; suppress = true; check_blocked();
-    suppress = false; direct = true; check_blocked();
-    direct = false;
+    test_ble();
     endpoint.transport = ZMK_TRANSPORT_USB;
     suspended = true; check_blocked();
     suspended = false;
     type_prefix();
-    CHECK(lookups == 1 && session.shown && pixels[rp_led('\t')].g);
+    CHECK(session.shown && pixels[rp_led('\t')].g);
     endpoint.transport = ZMK_TRANSPORT_BLE; /* Even before the event, never accept. */
-    CHECK(!rp_accept(out));
+    CHECK(!accept_offer(out));
     render();
     CHECK(!session.shown && !pixels[rp_led('\t')].g);
     observe(NULL);
     CHECK(!session.offered && !session.has_context);
     endpoint.transport = ZMK_TRANSPORT_USB;
     type_prefix();
-    CHECK(lookups == 2 && rp_accept(out) == 2 && !strcmp(out, "tn"));
+    finish_prefix(RP_USB);
+    held = true;
+    CHECK(!rp_delivery_valid(delivery.token));
+    held = false;
+    lighting = false;
+    rp_lighting_changed();
+    lighting = true;
+    CHECK(!rp_delivery_valid(delivery.token));
     test_auto_hints();
 #ifdef CONFIG_RAINY75_RF_24G
     test_rf_hints();
 #endif
-    puts("Adapter passed: automatic GPT-T9, idle resume, BLE hints, USB completion, profile and auth reset");
+    puts("Adapter passed: automatic GPT-T9, idle resume, visible Tab, route and auth reset");
     return 0;
 }

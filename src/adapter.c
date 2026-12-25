@@ -26,6 +26,27 @@ static struct k_spinlock lock;
 static K_SEM_DEFINE(wake, 0, 1);
 static atomic_t failed;
 
+/* Bind the whole typing context, including a queued suffix, to one host.
+ * The RF driver can take ownership without a ZMK endpoint change. */
+struct route {
+    enum rp_output output;
+    uint32_t peer;
+};
+static struct route origin;
+enum { RP_DELIVERY_MS = 1200 };
+static uint32_t delivery_token, delivery_started;
+
+static bool same_route(struct route a, struct route b) {
+    return a.output == b.output && a.peer == b.peer;
+}
+
+/* Called under lock, even if rp_take_offer already emptied the session. */
+static bool stop_input(void) {
+    ++delivery_token;
+    origin = (struct route){0};
+    return rp_stop(&session);
+}
+
 #ifdef CONFIG_RAINY75_RF_24G
 static atomic_t rf_state;
 
@@ -33,7 +54,7 @@ static atomic_t rf_state;
  * staged driver calls this on mode changes, including pairing and re-pairing. */
 void rp_rf_changed(uint8_t state) {
     k_spinlock_key_t key = k_spin_lock(&lock);
-    bool signal = rp_stop(&session);
+    bool signal = stop_input();
     atomic_set(&rf_state, state);
     k_spin_unlock(&lock, key);
     if (signal) k_sem_give(&wake);
@@ -55,48 +76,54 @@ static bool predictions_selected(void) {
 void rp_lighting_changed(void) {
     if (predictions_selected()) return;
     k_spinlock_key_t key = k_spin_lock(&lock);
-    bool signal = rp_stop(&session);
+    bool signal = stop_input();
     k_spin_unlock(&lock, key);
     if (signal) k_sem_give(&wake);
 }
 
-enum rp_hint_mode { RP_NO_HINTS, RP_USB_COMPLETION, RP_LETTERS_ONLY };
-
 /* A cable can power the keyboard while it types wirelessly. */
-static enum rp_hint_mode hint_mode(void) {
+static struct route selected_route(void) {
+    const struct route none = {0};
     if (atomic_get(&failed) || !predictions_selected() || zmk_ble_passkey_entry_active())
-        return RP_NO_HINTS;
+        return none;
 
 #ifdef CONFIG_RAINY75_RF_24G
     /* Block both directions of a handover until the driver reports its state. */
     int state = atomic_get(&rf_state);
     if (rf24g_is_enabled()) {
-        return state == RRGB_RF24G_ACTIVE ? RP_LETTERS_ONLY : RP_NO_HINTS;
+        if (state != RRGB_RF24G_ACTIVE) return none;
+        return (struct route){RP_RF, rf24g_get_pair_id()};
     }
-    if (state != RRGB_RF24G_OFF) return RP_NO_HINTS;
+    if (state != RRGB_RF24G_OFF) return none;
 #endif
 
     struct zmk_endpoint_instance ep = zmk_endpoint_get_selected();
     if (ep.transport == ZMK_TRANSPORT_BLE &&
-        ep.ble.profile_index == zmk_ble_active_profile_index()) return RP_LETTERS_ONLY;
+        ep.ble.profile_index == zmk_ble_active_profile_index())
+        return (struct route){RP_BLE, ep.ble.profile_index};
     if (ep.transport == ZMK_TRANSPORT_USB && zmk_usb_is_hid_ready() &&
-        zmk_usb_get_status() != USB_DC_SUSPEND) return RP_USB_COMPLETION;
-    return RP_NO_HINTS;
+        zmk_usb_get_status() != USB_DC_SUSPEND) return (struct route){RP_USB, 0};
+    return none;
 }
 
 static int observe(const zmk_event_t *eh) {
     const struct zmk_keycode_state_changed *k = as_zmk_keycode_state_changed(eh);
-    bool allow = k && hint_mode() != RP_NO_HINTS &&
+    struct route route = k ? selected_route() : (struct route){0};
+    bool allow = route.output != RP_NONE &&
                  rrgb_overlay_key_reactive(0, rrgb_now());
     uint8_t mods = allow ? zmk_hid_get_explicit_mods() | k->implicit_modifiers |
                            k->explicit_modifiers : 0;
     bool signal;
     k_spinlock_key_t key = k_spin_lock(&lock);
     if (!allow) {
-        signal = rp_stop(&session);
+        signal = stop_input();
     } else {
+        signal = false;
+        if (!same_route(origin, route)) signal = stop_input();
+        origin = route;
+        if (k->state) ++delivery_token;
         uint32_t hid = k->usage_page == HID_USAGE_KEY ? k->keycode : 0;
-        signal = rp_input(&session, hid, mods, k->state, k_uptime_get_32());
+        signal |= rp_input(&session, hid, mods, k->state, k_uptime_get_32());
     }
     k_spin_unlock(&lock, key);
     if (signal) {
@@ -112,19 +139,40 @@ ZMK_SUBSCRIPTION(rp_events, zmk_endpoint_changed);
 ZMK_SUBSCRIPTION(rp_events, zmk_ble_active_profile_changed);
 ZMK_SUBSCRIPTION(rp_events, zmk_ble_auth_state_changed);
 
-static bool can_offer(void) {
-    return hint_mode() == RP_USB_COMPLETION && rrgb_param_get(RRGB_P_VAL) &&
-           !(zmk_hid_indicators_get_current_profile() & BIT(HID_USAGE_LED_CAPS_LOCK - 1)) &&
-           rrgb_overlay_key_reactive(0, rrgb_now());
+static bool can_offer(struct route route) {
+    if (!rrgb_param_get(RRGB_P_VAL) || !rrgb_overlay_key_reactive(0, rrgb_now())) return false;
+#ifdef CONFIG_RAINY75_RF_24G
+    /* RF has its own Caps Lock indicator, independent of the USB host. */
+    if (route.output == RP_RF) return rp_rf_ready();
+#endif
+    if (route.output == RP_NONE ||
+        (zmk_hid_indicators_get_current_profile() & BIT(HID_USAGE_LED_CAPS_LOCK - 1))) return false;
+    return route.output == RP_USB || (route.output == RP_BLE && rp_ble_ready());
 }
 
-unsigned rp_accept(char *out) {
-    if (!can_offer()) return 0;
+unsigned rp_accept(char *out, struct rp_delivery *delivery) {
+    struct route route = selected_route();
+    if (!can_offer(route)) return 0;
     k_spinlock_key_t key = k_spin_lock(&lock);
-    unsigned n = rp_take_offer(&session, out, k_uptime_get_32());
+    uint32_t now = k_uptime_get_32();
+    unsigned n = same_route(route, origin) ? rp_take_offer(&session, out, now) : 0;
+    if (n) {
+        delivery_started = now;
+        *delivery = (struct rp_delivery){route.output, ++delivery_token};
+    }
     k_spin_unlock(&lock, key);
     if (n) k_sem_give(&wake);
     return n;
+}
+
+bool rp_delivery_valid(uint32_t token) {
+    struct route route = selected_route();
+    if (!rp_keyboard_idle() || !can_offer(route)) return false;
+    k_spinlock_key_t key = k_spin_lock(&lock);
+    bool valid = token == delivery_token && same_route(origin, route) &&
+                 k_uptime_get_32() - delivery_started < RP_DELIVERY_MS;
+    k_spin_unlock(&lock, key);
+    return valid;
 }
 
 /* The model worker owns this snapshot. Key events can invalidate its ticket
@@ -132,14 +180,15 @@ unsigned rp_accept(char *out) {
 static struct rp_job running;
 
 static bool cancelled(void) {
+    struct route route = selected_route();
     k_spinlock_key_t key = k_spin_lock(&lock);
-    bool stale = !rp_eligible(&session, running, k_uptime_get_32());
+    bool stale = !same_route(route, origin) || !rp_eligible(&session, running, k_uptime_get_32());
     k_spin_unlock(&lock, key);
-    return stale || !can_offer();
+    return stale;
 }
 
 static void consider(struct rp_job job) {
-    if (job.key == ' ' || !can_offer()) return;
+    if (job.key == ' ') return;
     running = job;
     char prefix[RP_PREFIX_MAX + 1], suffix[RP_SUFFIX_MAX + 1];
     uint8_t length;
@@ -160,8 +209,9 @@ static void consider(struct rp_job job) {
         k_spin_unlock(&lock, key);
         k_sem_take(&wake, K_MSEC(RP_PAUSE_MS - age));
     }
+    if (cancelled() || !can_offer(selected_route())) return;
     unsigned n = rp_complete(prefix, length, rp_scores(), suffix, cancelled);
-    if (n && !cancelled()) {
+    if (n && !cancelled() && can_offer(selected_route())) {
         k_spinlock_key_t key = k_spin_lock(&lock);
         rp_offer(&session, job, suffix, n, k_uptime_get_32());
         k_spin_unlock(&lock, key);
@@ -214,11 +264,14 @@ void rp_render_hints(struct rrgb *px, uint16_t n, uint32_t tick, uint8_t brightn
     if (!brightness || !rrgb_overlay_key_reactive(0, tick)) return;
     k_spinlock_key_t key = k_spin_lock(&lock);
     bool active = session.frame.mode != RP_DARK;
+    bool offered = session.frame.tab;
     k_spin_unlock(&lock, key);
-    if (!active || hint_mode() == RP_NO_HINTS) return;
-    bool show_tab = can_offer();
+    if (!active) return;
+    struct route route = selected_route();
+    bool show_tab = offered && can_offer(route);
     key = k_spin_lock(&lock);
-    struct rp_frame frame = rp_render_frame(&session, k_uptime_get_32(), show_tab);
+    bool current = same_route(route, origin) && route.output != RP_NONE;
+    struct rp_frame frame = rp_render_frame(&session, k_uptime_get_32(), current && show_tab);
     k_spin_unlock(&lock, key);
-    rp_paint(px, n, brightness, frame);
+    if (current) rp_paint(px, n, brightness, frame);
 }

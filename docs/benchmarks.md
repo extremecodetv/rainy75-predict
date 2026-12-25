@@ -1,6 +1,6 @@
 # Benchmarks
 
-The [2.4 GHz build](build.md#24-ghz-dongle) has **15,300 bytes** of application space left. The original USB and Bluetooth build leaves **8,440 bytes** with standard logging and **29,068 bytes** with compact logging. On the English and Russian sentence tests, about three in five target letters land on one of the three highlighted keys.
+The [2.4 GHz build](build.md#24-ghz-dongle) has **13,020 bytes** of application space left. The original USB and Bluetooth build leaves **7,208 bytes** with standard logging and **27,836 bytes** with compact logging. On the English and Russian sentence tests, about three in five target letters land on one of the three highlighted keys.
 
 ## Firmware footprint
 
@@ -8,13 +8,13 @@ The [2.4 GHz build](build.md#24-ghz-dongle) has **15,300 bytes** of application 
 
 | Outputs | Profile | Application size | Flash remaining | DLM used | DLM remaining |
 | --- | --- | ---: | ---: | ---: | ---: |
-| USB + BLE | `standard` | 442,120 | 8,440 | 124,556 | 6,516 |
-| USB + BLE | `compact` | 421,492 | 29,068 | 124,428 | 6,644 |
-| USB + BLE | `compact-ram` | 421,492 | 29,068 | 121,356 | 9,716 |
-| USB + BLE + 2.4 GHz | `compact` | 435,260 | 15,300 | 128,164 | 2,908 |
-| USB + BLE + 2.4 GHz | `compact-ram` | 435,260 | 15,300 | 125,092 | 5,980 |
+| USB + BLE | `standard` | 443,352 | 7,208 | 124,876 | 6,196 |
+| USB + BLE | `compact` | 422,724 | 27,836 | 124,748 | 6,324 |
+| USB + BLE | `compact-ram` | 422,724 | 27,836 | 121,676 | 9,396 |
+| USB + BLE + 2.4 GHz | `compact` | 437,540 | 13,020 | 128,532 | 2,540 |
+| USB + BLE + 2.4 GHz | `compact-ram` | 437,540 | 13,020 | 125,460 | 5,612 |
 
-The application limit is 450,560 bytes. DLM and ILM each have 131,072 bytes. The original port uses 41,024 bytes of ILM. The dongle fork uses 41,320 bytes. At matching log settings the fork adds 13,768 bytes of application code and data and 3,736 bytes of static DLM. The two ports also use different ZMK and Zephyr revisions.
+The application limit is 450,560 bytes. DLM and ILM each have 131,072 bytes. The original port uses 41,024 bytes of ILM. The dongle fork uses 41,320 bytes. At matching log settings the fork adds 14,816 bytes of application code and data and 3,784 bytes of static DLM. The two ports also use different ZMK and Zephyr revisions.
 
 The application budget reserves two 4,096-byte sectors for MCUboot. It includes the packed model (36,060 bytes), English dictionary (24,565 bytes) and Russian dictionary (39,276 bytes). The 33,280-byte key/value cache lives in ILM. The RAM figures describe static allocations. Peak stack usage under load remains unmeasured.
 
@@ -52,4 +52,6 @@ The `--rf24g` `compact-ram` build with the GPT-T9 selection pulse booted in MCUb
 
 The tester confirmed automatic GPT-T9 hints on the same board with the `30fab0f` radio build. USB readback matched the 435,260-byte test image and the 325,936-byte confirmed fallback. The selected effect remained GPT-T9 after reboot.
 
-Native and RV32 QEMU tests cover automatic GPT-T9 hints after a simulated minute of inactivity, rapid effect changes between frames and stale Tab offers. The tests also cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions and a failed USB key release during an output change. Bluetooth hints, wireless Tab behavior and switching outputs mid-word still need physical testing. End-to-end latency and battery impact remain unmeasured.
+Native and RV32 QEMU tests cover automatic GPT-T9 hints after a simulated minute of inactivity, rapid effect changes between frames and stale Tab offers. The tests cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions and a failed USB key release during an output change.
+
+The [Bluetooth test](../tests/ble.c) uses a mock HID work queue and GATT connections. The [dongle test](../tests/radio.c) uses the fork's real queue and packet parser with simulated radio acknowledgements, including timeouts during handover. Both exercise repeated letters and 16-key endings. Bluetooth hints, wireless completion and switching outputs mid-word still need physical testing. End-to-end latency and battery impact remain unmeasured.

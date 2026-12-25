@@ -14,6 +14,8 @@ Use Chrome or Edge on a desktop computer with compatible Rainy75 ZMK firmware. C
 
 The stock 2.4 GHz receiver does not expose the settings service. You can connect the cable for configuration while typing through the receiver. The stock keyboard firmware lacks the configuration protocol used by this page.
 
+GPT-T9 sends completions through the selected typing output, even when Studio uses a different connection. With Caps Lock off, release all keys and tap **Tab** while it glows cyan. Earlier builds supported completion only over USB. The preview simulates this cue and cannot verify [wireless completion on hardware](../docs/build.md#check-completion-on-hardware).
+
 ## Change effects
 
 1. Choose an effect. Drag the sliders to preview it. Controls that do not affect the current preview are disabled. The GPT-T9 preview starts with a brief pulse on G, P, T and 9, then loops through simulated typing. Earlier firmware builds skip the pulse on the physical board.

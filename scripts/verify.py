@@ -52,10 +52,12 @@ def verify_elf(elf, image, ilm_used, rf24g):
         return hits[0]
 
     symbol("rp_render_hints")
+    for name in ("rp_ble_ready", "rp_ble_start", "rp_delivery_valid", "hog_svc", "hog_work_q"):
+        symbol(name)
     symbol("ms_step")
     symbol("fx_gpt_t9")
     if rf24g:
-        for name in ("rp_rf_changed", "rp_usb_injecting", "rf24g_is_enabled",
+        for name in ("rp_rf_changed", "rp_usb_injecting", "rp_rf_start", "rp_rf_ready", "rf24g_is_enabled",
                      "rf24g_radio_enter", "rf24g_begin_pairing",
                      "rf24g_cycle_output", "__wrap_zmk_endpoint_send_report",
                      "__wrap_zmk_endpoint_set_preferred_transport"):
@@ -107,7 +109,7 @@ def main():
     for key in ("LOG_DEFAULT_LEVEL", "ZMK_LOG_LEVEL", "BT_HCI_DRIVER_LOG_LEVEL"):
         require(f"CONFIG_{key}={level}" in config, f"{args.profile} requires {key}={level}")
     for key, size in (("LOG_BUFFER_SIZE", buffer_size), ("LOG_PROCESS_THREAD_STACK_SIZE", 1024),
-                      ("USB_CDC_ACM_RINGBUF_SIZE", 4096)):
+                      ("ZMK_BLE_THREAD_STACK_SIZE", 1024), ("USB_CDC_ACM_RINGBUF_SIZE", 4096)):
         require(f"CONFIG_{key}={size}" in config, f"{args.profile} requires {key}={size}")
     for key in ("RAINY75_SLEEP", "ZMK_SLEEP"):
         require(f"CONFIG_{key}=y" not in config, f"{key} must be disabled")

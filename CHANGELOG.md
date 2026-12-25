@@ -6,15 +6,16 @@
 
 - G, P, T and 9 light up when you cycle to GPT-T9. The keys pulse and fade when you release Fn or select the effect in Lighting Studio.
 - [Lighting Studio](https://extremecodetv.github.io/rainy75-predict/) previews the 13 lighting effects, edits the startup profile and effect cycle, and verifies changes over USB or Bluetooth.
-- Optional [2.4 GHz Evision dongle build](docs/build.md#24-ghz-dongle) using jfiedelak's Rainy75 port. It supports pairing, three-way output selection and letter hints. Tab completion stays on USB.
+- Optional [2.4 GHz Evision dongle build](docs/build.md#24-ghz-dongle) using jfiedelak's Rainy75 port. It supports pairing and three-way output selection.
 - [Build profiles](docs/build.md#build-profiles) for smaller firmware (`compact`) and a smaller log buffer (`compact-ram`). The original `standard` build remains the default.
 - On-device English and Russian next-letter hints on the Rainy 75 Pro ANSI.
-- GPT-T9 lighting with optional word completion over USB. A cyan Tab accepts the suggested ending. Bluetooth keeps ordinary Tab behavior.
+- GPT-T9 lighting with optional word completion. Tap Tab while it glows cyan to accept an ending.
 - A bundled 36 KB transformer with [training and evaluation tools](training/README.md).
 - [Firmware checks](docs/build.md) for RV32 QEMU, simulated USB and Bluetooth endpoints, dictionary lookup and memory limits.
 
 ### Changed
 
+- Tab completion now follows the active output across USB, Bluetooth and the optional 2.4 GHz dongle. Switching hosts cancels the rest of the ending. Both wireless paths still need physical testing.
 - With the backlight on, GPT-T9 enables hints automatically. Switching outputs clears the typing context and keeps hints available. We removed the 30-second inactivity cutoff and the shortcut that used both Shift keys.
 - Firmware builds now skip the legacy HTML configurator. The optional `scripts/profile.py --web` flag remains available.
 
