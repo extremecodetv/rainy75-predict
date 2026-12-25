@@ -5,14 +5,14 @@
 > [!WARNING]
 > **Flashing over stock firmware can brick the keyboard.** These are experimental MCUboot test applications for the Rainy 75 Pro ANSI. Read the [hardware precautions](#hardware-precautions) first.
 
-Sign in to GitHub, open [Build firmware](https://github.com/extremecodetv/rainy75-predict/actions/workflows/firmware.yml) and select a successful **main** run. Download one ZIP under **Artifacts**.
+Download one ZIP from the [latest release](https://github.com/extremecodetv/rainy75-predict/releases/latest). For a development build, sign in to GitHub, open [Build firmware](https://github.com/extremecodetv/rainy75-predict/actions/workflows/firmware.yml) and select a successful **main** run. Its ZIPs are under **Artifacts**.
 
 | Outputs | Artifact prefix | Profiles |
 | --- | --- | --- |
 | USB + Bluetooth | `rainy75-ansi-usb-ble-` | `standard`, `compact`, `compact-ram` |
 | USB + Bluetooth + Evision dongle | `rainy75-ansi-rf24g-` | `compact`, `compact-ram` |
 
-We tested **`rainy75-ansi-rf24g-compact-ram`** on [our keyboard](benchmarks.md#hardware-coverage). Each archive contains one application, `memory.json`, source credits, licenses and `SHA256SUMS`. Run `sha256sum -c SHA256SUMS` in the extracted directory to check the file. The archives expire after 30 days.
+We tested **`rainy75-ansi-rf24g-compact-ram`** on [our keyboard](benchmarks.md#hardware-coverage). Each archive contains one application, `memory.json`, source credits, licenses and `SHA256SUMS`. Run `sha256sum -c SHA256SUMS` in the extracted directory to check the file. The 30-day retention period applies only to Actions artifacts.
 
 The [workflow](../.github/workflows/firmware.yml) runs native and RV32 QEMU tests and builds all five profiles for firmware changes in PRs to `main`, pushes to `main` and `v*` tags. Maintainers can also choose **Run workflow**. The job summary lists image size, spare slot space and free static RAM. CI does not test a physical board.
 
