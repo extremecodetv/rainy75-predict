@@ -54,7 +54,7 @@ The tester confirmed automatic GPT-T9 hints on the same board with the `30fab0f`
 
 With `4521616` (`--rf24g`, `compact-ram`), the tester confirmed **Tab completion over USB, Bluetooth and the stock 2.4 GHz Evision receiver** on the same Rainy 75 Pro ANSI. After the MCUboot test boot, USB readback matched the 437,540-byte application and the 325,936-byte confirmed fallback. GPT-T9 remained selected. The new image was left in test mode.
 
-## Simulated coverage
+## Native and RV32 QEMU tests
 
 Native and RV32 QEMU tests cover automatic GPT-T9 hints after a simulated minute of inactivity, rapid effect changes between frames and stale Tab offers. The tests cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions and a failed USB key release during an output change.
 

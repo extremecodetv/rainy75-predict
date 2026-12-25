@@ -10,7 +10,12 @@ GPT-T9 is a **36 KB bilingual transformer** that runs on the **Wobkey Rainy 75 P
 
 ## Try it
 
-This experimental [ZMK](https://github.com/zmkfirmware/zmk) module targets the **ANSI** board with the default keymap. The [build guide](docs/build.md) includes a way to run the tests without a keyboard.
+> [!WARNING]
+> **Flashing this experimental firmware can brick your Rainy 75 Pro.** If the keyboard stops responding over USB, [recovery](https://github.com/scholzri/rainy75-zmk/blob/cb4b7edeb9f8a6d4d81b48ddfb3b145a0a97cd5d/docs/recovery.md) may require opening it and using a Telink programmer.
+>
+> **Never flash the test image directly over the stock firmware.** It requires a compatible MCUboot installation. Back up your firmware and read the [hardware precautions](docs/build.md#hardware-precautions) first.
+
+You can [run the tests without a keyboard](docs/build.md#build-rainy75-predict). If your Rainy 75 Pro ANSI already runs this [ZMK](https://github.com/zmkfirmware/zmk) build, try the following with the default keymap.
 
 1. Select the **GPT-T9** lighting effect.
    - **[Lighting Studio](https://extremecodetv.github.io/rainy75-predict/)** — Use Chrome or Edge to connect via USB or Bluetooth. Turn on lighting, select **GPT-T9** and click **Apply to keyboard**.
@@ -27,7 +32,26 @@ Hints start automatically with **GPT-T9**. Individual hints fade, but you can pa
 
 Until the link is ready, you may still see letter hints. Without a fresh cyan offer, **Tab** works normally. The keyboard sends the ending only to the host you were typing on. Switching outputs, losing the connection or pressing another key during completion can leave a partial word.
 
-On the original build, **Fn + F4** toggles USB and Bluetooth. In the optional **`--rf24g`** build, **Fn + F4** toggles the stock Evision dongle and **Fn + Home** cycles USB → 2.4 GHz → Bluetooth. You can keep the cable plugged in for power while typing wirelessly.
+> [!NOTE]
+> **Switching from stock Rainy75 firmware?**
+>
+> These are the default ZMK shortcuts for the ANSI layout. You can keep the USB cable plugged in for power while typing wirelessly.
+>
+> | Shortcut | Action |
+> | --- | --- |
+> | **Fn + Home** | USB ↔ Bluetooth. With [`--rf24g`](docs/build.md#24-ghz-dongle), cycle USB → 2.4 GHz → Bluetooth → USB. |
+> | **Fn + F4** | USB ↔ Bluetooth on the default build. With `--rf24g`, tap to toggle the dongle or hold for 2 seconds to [pair it](docs/build.md#controls-on-the-default-ansi-keymap). |
+> | **Fn + F1 / F2 / F3** | Switch to Bluetooth profile 1, 2 or 3. |
+> | **Fn + F5 / F6 / F10** | Previous track, next track, play/pause. |
+> | **Fn + F7 / F8 / F9** | Mute, volume down, volume up. |
+> | **Fn + F11 / F12** | Screen brightness down / up. |
+> | **Fn + Backspace** | Toggle the backlight. |
+> | **Fn + Backslash** | Cycle effects, including GPT-T9. |
+> | **Fn + Enter** | Change the lighting hue. |
+> | **Fn + ↑ / ↓** | Raise / lower backlight brightness. |
+> | **Fn + ← / →** | Slow down / speed up animations. |
+> | **Fn + B** | Show battery level on the number row. |
+> | **Fn + Esc** | Unlock ZMK Studio for key remapping. |
 
 ## One model, two layouts
 
@@ -58,8 +82,10 @@ The [compact build](docs/build.md#build-profiles) frees **20,628 bytes of flash*
 
 **Tab completion worked over USB, Bluetooth and the stock 2.4 GHz Evision receiver** on a Rainy 75 Pro ANSI running the `--rf24g` `compact-ram` build. See [hardware results](docs/benchmarks.md#hardware-coverage) and [how to test your board](docs/build.md#check-completion-on-hardware).
 
-> [!WARNING]
-> This is a development build with sleep disabled and manual MCUboot confirmation. Read the [hardware precautions](docs/build.md#hardware-precautions) before any trial. The predictor runs locally and keeps no typing log, but it cannot recognize password fields. The LEDs can reveal clues about your input.
+This development build disables sleep and requires manual MCUboot confirmation.
+
+> [!CAUTION]
+> **The LEDs can reveal clues about passwords.** The predictor runs locally and keeps no typing log, but it cannot detect password fields. Turn off the backlight with **Fn + Backspace** before entering sensitive text.
 
 ## Credits
 

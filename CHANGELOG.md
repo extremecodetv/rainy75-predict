@@ -11,7 +11,7 @@
 - On-device English and Russian next-letter hints on the Rainy 75 Pro ANSI.
 - GPT-T9 lighting with optional word completion. Tap Tab while it glows cyan to accept an ending.
 - A bundled 36 KB transformer with [training and evaluation tools](training/README.md).
-- [Firmware checks](docs/build.md) for RV32 QEMU, simulated USB and Bluetooth endpoints, dictionary lookup and memory limits.
+- [Firmware checks](docs/build.md) for native and RV32 QEMU runs, simulated USB, Bluetooth and 2.4 GHz connections, dictionary lookup and build-time memory limits.
 
 ### Changed
 

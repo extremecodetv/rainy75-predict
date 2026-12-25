@@ -42,7 +42,7 @@ python3 scripts/prepare.py --offline --engine /path/to/makes_sense/firmware \
     --words /path/to/words.bin --ru-words /path/to/ru_50k.txt
 ```
 
-The tests run on RV32 QEMU by default. For a host C compiler, use `bash scripts/test.sh ../rainy75-zmk --native`. The suites cover model predictions, all 31,049 Russian dictionary prefixes, the RGB overlay, hint and Tab offer expiry, endpoint changes and HID reports. The adapter and Tab tests simulate USB and Bluetooth. Passing the dongle fork to the test script adds protocol, status LED and wireless output tests.
+The tests run on RV32 QEMU by default. For a host C compiler, use `bash scripts/test.sh ../rainy75-zmk --native`. Both modes test model predictions, all 31,049 Russian dictionary prefixes, the RGB overlay, hint expiry and Tab completion. The USB and Bluetooth tests simulate HID reports and connection changes. Passing the dongle fork adds the Evision packet parser, transmit queue, simulated radio acknowledgements and status LED tests. See [hardware results](benchmarks.md#hardware-coverage) for the separate typing checks.
 
 ## Build profiles
 
