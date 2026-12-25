@@ -48,6 +48,8 @@ run_test() {
 run_test test_tab -Wno-unused-parameter -I"$mock" -Isrc tests/tab.c
 run_test test_adapter -Wno-unused-parameter -I"$mock" -Isrc -I"$rgb" tests/adapter.c \
     src/{session,lighting}.c "$rgb/led_map.c"
+rgb_sources=("$rgb"/{color,effects,led_map,overlay,ble_status,lighting}.c src/lighting.c)
+run_test test_cue -Isrc -I"$rgb" tests/cue.c "${rgb_sources[@]}"
 if [[ -f $root/zmk/src/rf_24g/zmk_24g.h ]]; then
     rf="$port/src/rf_24g"
     radio=(-DCONFIG_RAINY75_RF_24G=1 -I"$port/src")
@@ -55,13 +57,13 @@ if [[ -f $root/zmk/src/rf_24g/zmk_24g.h ]]; then
     run_test test_adapter_rf24g "${radio[@]}" -Wno-unused-parameter -I"$mock" -Isrc -I"$rgb" \
         tests/adapter.c src/{session,lighting}.c "$rgb/led_map.c"
     run_test test_proto_rf24g "$rf/tests/test_proto.c" "$rf/proto.c"
-    run_test test_overlay_rf24g "${radio[@]}" "$rgb/tests/test_overlay.c" \
-        "$rgb"/{color,effects,led_map,overlay,ble_status,lighting}.c
+    run_test test_overlay_rf24g "${radio[@]}" -I"$rgb" "$rgb/tests/test_overlay.c" "${rgb_sources[@]}"
+    run_test test_cue_rf24g "${radio[@]}" -Isrc -I"$rgb" tests/cue.c "${rgb_sources[@]}"
 fi
 python3 tests/ruwords.py .work/cache/ru_50k.txt "$gen/ru_reference.h"
 run_test test_ruwords -Isrc -I"$gen" tests/ruwords.c src/ruwords.c "$gen/assets.c"
 run_test test -Isrc -I"$gen" -I"$rgb" tests/{test,completion}.c src/{predict,session,lighting,complete,ruwords}.c \
     "$gen"/{model,assets,words}.c "$rgb/led_map.c"
 for suite in effects color overlay ble_status lighting; do
-    run_test "test_$suite" "$rgb/tests/test_$suite.c" "$rgb"/{color,effects,led_map,overlay,ble_status,lighting}.c
+    run_test "test_$suite" -I"$rgb" "$rgb/tests/test_$suite.c" "${rgb_sources[@]}"
 done

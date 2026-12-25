@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="dark">
+  <title>Rainy75 · Lighting Studio</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css?v=2">
+  <noscript><style>.loading{display:none}</style></noscript>
+  <script defer src="keyboard.js?v=3"></script>
+  <script defer src="app.js?v=3"></script>
+  <script defer src="vendor/rainy.js"></script>
+  <script defer src="device.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <div class="brand"><img src="mark.svg" alt="" width="34" height="34">Rainy75</div>
+      <span class="product">Lighting Studio</span>
+      <div class="tools" hidden>
+        <a data-icon="github" class="icon" aria-label="View on GitHub" title="View on GitHub" href="https://github.com/extremecodetv/rainy75-predict" rel="noopener" target="_blank"></a>
+        <button data-icon="help" class="icon" id="help" aria-label="Keyboard shortcuts and help" title="Keyboard shortcuts and help"></button>
+        <button class="primary" id="connection"><span data-icon="plug"></span><span id="connectText">Connect keyboard</span></button>
+      </div>
+    </div>
+  </header>
+  <section class="view wrap" id="welcome" aria-label="Lighting Studio" role="status">
+    <svg viewBox="0 0 220 86" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="aurora">
+          <stop stop-color="#b8f67c"/><stop offset=".48" stop-color="#48ead6"/><stop offset="1" stop-color="#9480ff"/>
+        </linearGradient>
+      </defs>
+      <rect x="1" y="1" width="218" height="84" rx="10" stroke="#424955" fill="#121417"/>
+      <g stroke="url(#aurora)" stroke-width="8" stroke-linecap="round">
+        <path stroke-dasharray=".1 14" d="M12 14H210 M12 28H210 M26 42H198 M32 56H186"/>
+        <path d="M12 42H13 M200 42H208 M12 56H19 M190 56H199 M12 71H15 M28 71H31 M44 71H47 M60 71H140 M153 71H156 M169 71H172 M185 71H188 M201 71H208"/>
+      </g>
+    </svg>
+    <h1>Rainy 75 Pro</h1>
+    <noscript>Enable JavaScript to preview lighting effects.</noscript>
+    <div class="loading">
+      <p>Loading lighting preview…</p>
+      <p>Preview hasn't started. <a href="">Reload Studio</a> or try desktop Chrome or Edge.</p>
+    </div>
+  </section>
+  <main class="wrap" hidden>
+    <aside id="library">
+      <div class="sidehead"><h2>Effects</h2><span id="count"></span></div>
+      <div id="effects" role="group" aria-label="Lighting effects"></div>
+    </aside>
+    <div class="stage">
+      <section class="view" aria-label="Keyboard preview">
+        <div class="viewhead">
+          <div class="titles">
+            <div class="kicker"><i></i><span id="status">Preview</span></div>
+            <h1 id="name">Aurora</h1>
+          </div>
+          <div class="playback">
+            <button id="prev" class="icon" data-icon="left" title="Previous effect" aria-label="Previous effect"></button>
+            <button id="pause" class="icon" data-icon="pause" title="Pause preview" aria-label="Pause preview"></button>
+            <button id="next" class="icon" data-icon="right" title="Next effect" aria-label="Next effect"></button>
+          </div>
+        </div>
+        <p id="description" aria-live="polite"></p>
+        <canvas id="keyboard" width="1350" height="500" role="img" aria-label="Rainy 75 Pro keyboard with simulated lighting"></canvas>
+        <div class="viewfoot">
+          <span><span data-icon="keyboard"></span>Rainy 75 Pro <b>ANSI</b></span>
+          <button id="options"><span data-icon="repeat"></span>Startup &amp; cycle</button>
+        </div>
+      </section>
+      <section class="controls" aria-label="Lighting adjustments">
+        <div class="controlshead">
+          <h2>Lighting</h2>
+          <button id="power" role="switch" aria-checked="true" aria-label="Lighting on" title="Turn lighting on or off"><i></i></button>
+          <button id="reset" title="Discard unsaved preview changes"><span data-icon="undo"></span>Revert</button>
+        </div>
+        <div id="sliders"></div>
+        <div class="bottom">
+          <p role="status" id="message">Connect your keyboard to save changes.</p>
+          <button class="primary" id="apply">Connect to apply<span data-icon="arrow"></span></button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="modal" aria-labelledby="modalTitle">
+    <div class="row"><h2 id="modalTitle">Connect keyboard</h2><button class="icon" data-icon="close" id="close" aria-label="Close dialog"></button></div>
+    <div id="connectPanel">
+      <p>Choose how to reach your Rainy 75 Pro. The 2.4 GHz receiver carries keystrokes only.</p>
+      <div class="choices">
+        <button class="choice" data-kind="usb"><span data-icon="plug"></span><span><strong>USB cable</strong><small>Choose the MCUmgr console port. If Studio is on one Rainy port, choose the other.</small></span><span data-icon="right"></span></button>
+        <button class="choice" data-kind="ble"><span data-icon="ble"></span><span><strong>Bluetooth</strong><small>Switch to a paired Bluetooth profile first.</small></span><span data-icon="right"></span></button>
+        <button class="choice" data-kind="demo"><span data-icon="keyboard"></span><span><strong>Try a simulated keyboard</strong><small>Test saving settings without a device.</small></span><span data-icon="right"></span></button>
+      </div>
+      <p id="hint"></p>
+      <a id="retry" href="" hidden>Reload Studio</a>
+    </div>
+    <div id="devicePanel" hidden>
+      <p id="deviceInfo"></p>
+      <p>Reloading reads the current lighting settings and discards local edits.</p>
+      <div class="actions"><button id="disconnect">Disconnect</button><button class="primary" id="refresh">Reload settings</button></div>
+    </div>
+    <div id="optionsPanel" hidden>
+      <label for="startup">Effect at power-on</label>
+      <select id="startup"></select>
+      <h3>Effect cycle</h3>
+      <p>Choose the effects to cycle through with <kbd>Fn</kbd> + <kbd>\</kbd>. Use the arrows to change their order.</p>
+      <div id="cycle"></div>
+      <div class="actions"><button id="cancel">Cancel</button><button class="primary" id="done">Done</button></div>
+    </div>
+    <div id="helpPanel" hidden>
+      <p>Pick an effect and adjust the preview. Animations use simulated input. This page never records your typing.</p>
+      <p>Use desktop Chrome or Edge to connect via USB or Bluetooth. Changes are saved on the keyboard only when you apply them.</p>
+      <h3>Rainy 75 Pro ANSI shortcuts</h3>
+      <dl>
+        <dt>Lighting on / off</dt><dd><kbd>Fn</kbd> + <kbd>Backspace</kbd></dd>
+        <dt>Next effect</dt><dd><kbd>Fn</kbd> + <kbd>\</kbd></dd>
+        <dt>Change hue</dt><dd><kbd>Fn</kbd> + <kbd>Enter</kbd></dd>
+        <dt>Brightness</dt><dd><kbd>Fn</kbd> + <kbd>↑</kbd> <kbd>↓</kbd></dd>
+        <dt>Speed</dt><dd><kbd>Fn</kbd> + <kbd>←</kbd> <kbd>→</kbd></dd>
+        <dt>Prediction hints</dt><dd><kbd>Both Shift keys</kbd></dd>
+      </dl>
+      <p>GPT-T9 lights up to three likely keys. On USB, press a glowing Tab to complete a word. Hints can reveal clues about sensitive input.</p>
+      <p>For key bindings, open <a href="https://jfiedelak.github.io/zmk-studio/" target="_blank" rel="noopener">ZMK Studio</a> on its own port and press <kbd>Fn</kbd> + <kbd>Esc</kbd>.</p>
+      <small>Rainy75 Predict · <a href="LICENSE.txt" target="_blank" rel="noopener">License</a> · <a href="vendor/NOTICE.txt" target="_blank" rel="noopener">RainyCore credits</a> · <a href="vendor/LICENSE.txt" target="_blank" rel="noopener">Apache 2.0</a></small>
+    </div>
+    <p id="alert" role="alert"></p>
+  </dialog>
+</body>
+</html>

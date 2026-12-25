@@ -6,13 +6,15 @@ GPT-T9 is a **36 KB bilingual transformer** that runs on the **Wobkey Rainy 75 P
 
 *Simulated USB demo using the firmware's predictions. Green ranks first, amber second and violet third. Cyan means a completion is ready.*
 
-[Build and test](docs/build.md) · [Benchmarks](docs/benchmarks.md) · [Training](training/README.md) · [Changelog](CHANGELOG.md)
+[Lighting Studio](https://extremecodetv.github.io/rainy75-predict/) · [Build and test](docs/build.md) · [Benchmarks](docs/benchmarks.md) · [Training](training/README.md) · [Changelog](CHANGELOG.md)
 
 ## Try it
 
 This experimental [ZMK](https://github.com/zmkfirmware/zmk) module targets the **ANSI** board with the default keymap. The [build guide](docs/build.md) includes a way to run the tests without a keyboard.
 
-1. Select **Lighting → Effect → GPT-T9** in the generated configurator. Turn on the backlight and set brightness above zero.
+1. Select the **GPT-T9** lighting effect.
+   - **[Lighting Studio](https://extremecodetv.github.io/rainy75-predict/)** — Use Chrome or Edge to connect via USB or Bluetooth. Turn on lighting, select **GPT-T9** and click **Apply to keyboard**.
+   - **On the keyboard** — Turn on the backlight with **Fn + Backspace** if needed. Hold **Fn** and tap **Backslash** (above Enter) until **G, P, T and 9** light up. Release **Fn** to see them pulse and fade.
 2. Hold **both Shift keys** together. Space flashes cyan when enabled and red when disabled. Hints turn off after 30 seconds of inactivity or a change of output.
 3. Type `see you tomo`. Release the keys and pause. On USB, tap **Tab** when it lights up to get `see you tomorrow`. Keep typing to dismiss the suggestion.
 
@@ -49,7 +51,7 @@ Use a fresh output directory for each run. See the [full 24,000-step recipe](tra
 
 ## Hardware status
 
-The [compact build](docs/build.md#build-profiles) frees **20,636 bytes of flash** by reducing firmware diagnostics. Use `--profile compact-ram` to also shrink the log buffer. Both keep the full model and both dictionaries. The default `standard` build preserves the original logging settings.
+The [compact build](docs/build.md#build-profiles) frees **20,628 bytes of flash** by reducing firmware diagnostics. Use `--profile compact-ram` to also shrink the log buffer. Both keep the full model and both dictionaries. The default `standard` build preserves the original logging settings.
 
 We tested the [2.4 GHz build](docs/build.md#24-ghz-dongle) on a Rainy 75 Pro ANSI with the stock Evision receiver (`320F:5088`). Wireless typing and GPT-T9 letter hints worked with the USB cable unplugged. Earlier builds also passed USB hint and completion tests. Bluetooth hints still need a physical typing test. See [measurements and test coverage](docs/benchmarks.md).
 
@@ -65,3 +67,4 @@ Built on [scholzri's Rainy75 port](https://github.com/scholzri/rainy75-zmk) and 
 - Original code, documentation and demo GIF — [MIT + NO CLAUDE 1.0](LICENSE) (MITNC-1.0). This source-available license excludes Anthropic and the other parties defined in section 2.
 - `models/switch25.bin` — [CC BY-SA 4.0](models/LICENSE.md). The root license does not apply to these weights.
 - External dependencies and dictionaries retain their [upstream terms](docs/build.md#sources-and-terms).
+- The [vendored web client](web/vendor/rainy.js) is covered by [Apache-2.0](web/vendor/LICENSE.txt) and its [upstream notice](web/vendor/NOTICE.txt).
