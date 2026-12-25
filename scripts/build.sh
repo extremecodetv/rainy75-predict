@@ -2,8 +2,9 @@
 # Build the application only. No flashing or device access.
 set -euo pipefail
 usage() {
-    echo "Usage: bash scripts/build.sh PORT [--rf24g] [--profile standard|compact|compact-ram]"
+    echo "Usage: bash scripts/build.sh PORT [--rf24g] [--profile standard|compact|compact-ram] [--test-image]"
     echo "Use the pinned jfiedelak fork for --rf24g (defaults to compact-ram)."
+    echo "Default: automatic MCUboot confirmation and Rainy75 sleep. --test-image: manual confirmation, no deep sleep."
 }
 if [[ ${1:-} == --help ]]; then usage; exit 0; fi
 if [[ $# == 0 || $1 == -* ]]; then usage >&2; exit 2; fi
@@ -11,8 +12,13 @@ port_path=$1
 shift
 profile=""
 rf24g=0
+test_image=0
 while (( $# )); do
     case "$1" in
+        --test-image)
+            if (( test_image )); then usage >&2; exit 2; fi
+            test_image=1
+            shift ;;
         --rf24g)
             if (( rf24g )); then usage >&2; exit 2; fi
             rf24g=1
@@ -26,14 +32,24 @@ while (( $# )); do
 done
 # Keep Zephyr and west source prefixes consistent through symlinked checkouts.
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
+version=$(<"$repo/VERSION")
 root=$(cd "$port_path" && pwd -P)
 out="$repo/artifacts"
 build="$repo/.work/build"
 revision=cb4b7edeb9f8a6d4d81b48ddfb3b145a0a97cd5d
 lock="$repo/scripts/trees.lock"
 dts="-DRAINY75_ANSI"
-extra_conf=";$repo/conf/completion.conf"
+extra_conf="$root/conf/app.conf;$root/conf/openll.conf"
+image=rainy75-predict.bin
 verify_args=()
+if (( test_image )); then
+    out+="/test"
+    build+="-test"
+    image=rainy75-predict-test.bin
+    extra_conf+=";$root/conf/test-image.conf"
+    verify_args+=(--test-image)
+fi
+extra_conf+=";$repo/conf/completion.conf"
 if (( rf24g )); then
     revision=4cd7dee59e8f230de1898f81bd919bd7637eef17
     lock="$repo/scripts/trees-rf24g.lock"
@@ -87,7 +103,8 @@ python3 "$repo/scripts/keymap.py" "$root/zmk/boards/rainy75/rainy75.keymap" "$po
 west build -p -b rainy75 -d "$build" zmk-src/app -- \
     -DZMK_CONFIG="$port/boards/rainy75" \
     -DZMK_EXTRA_MODULES="$port;$repo" \
-    -DEXTRA_CONF_FILE="$root/conf/app.conf;$root/conf/openll.conf;$root/conf/test-image.conf$extra_conf" \
+    -DEXTRA_CONF_FILE="$extra_conf" \
+    "-DCONFIG_MCUBOOT_IMGTOOL_SIGN_VERSION=\"$version\"" \
     -DEXTRA_DTC_OVERLAY_FILE="$port/boards/rainy75/rainy75.keymap;$root/conf/mcumgr.overlay;$root/conf/studio-usb.overlay" \
     "-DDTS_EXTRA_CPPFLAGS=$dts" -DCONFIG_RAINY_RGB_ANSI_LEDMAP=y \
     -DRAINY_ROOT="$root" -DCONFIG_HAVE_CUSTOM_LINKER_SCRIPT=y \
@@ -103,5 +120,5 @@ for target in rp_input rp_next ms_step rp_publish rp_complete rp_ru_lookup rp_of
     grep -E "[[:space:]](jal|jalr|j)[[:space:]].*<$target>" "$build/disassembly.txt"
 done
 python3 "$repo/scripts/verify.py" "$build" "$out/build.log" --profile "$profile" "${verify_args[@]}" | tee "$out/memory.json"
-cp "$build/zephyr/zmk.signed.bin" "$out/rainy75-predict-test.bin"
-echo "Verified $profile artifacts in $out"
+cp "$build/zephyr/zmk.signed.bin" "$out/$image"
+echo "Verified $profile image: $out/$image"

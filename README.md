@@ -13,7 +13,9 @@ GPT-T9 is a **36 KB bilingual transformer** that runs on the **Wobkey Rainy 75 P
 > [!WARNING]
 > **Flashing this experimental firmware can brick your Rainy 75 Pro.** If the keyboard stops responding over USB, [recovery](https://github.com/scholzri/rainy75-zmk/blob/cb4b7edeb9f8a6d4d81b48ddfb3b145a0a97cd5d/docs/recovery.md) may require opening it and using a Telink programmer.
 >
-> **Never flash the test image directly over the stock firmware.** It requires a compatible MCUboot installation. Back up your firmware and read the [hardware precautions](docs/build.md#hardware-precautions) first.
+> **Never flash these images directly over stock firmware.** They require a compatible MCUboot installation. Back up your firmware and read the [hardware precautions](docs/build.md#hardware-precautions) first.
+>
+> **Starting with 1.0.1, release builds confirm themselves about five seconds after initialization.** Once confirmed, a reset no longer rolls back the update. For a reversible trial, [build with `--test-image`](docs/build.md#developer-trials).
 
 You can [run the tests without a keyboard](docs/build.md#build-rainy75-predict). If your Rainy 75 Pro ANSI already runs this [ZMK](https://github.com/zmkfirmware/zmk) build, try the following with the default keymap.
 
@@ -60,11 +62,11 @@ Use a fresh output directory for each run. See the [full 24,000-step recipe](tra
 
 ## Hardware status
 
-The [compact build](docs/build.md#build-profiles) frees **20,628 bytes of flash** by reducing firmware diagnostics. Use `--profile compact-ram` to also shrink the log buffer. Both keep the full model and both dictionaries. The default `standard` build preserves the original logging settings.
+The [compact build](docs/build.md#build-profiles) frees **20,904 bytes of flash** by reducing firmware diagnostics. Use `--profile compact-ram` to also shrink the log buffer. Both keep the full model and both dictionaries. The default `standard` build preserves the original logging settings.
 
 **Tab completion worked over USB, Bluetooth and the stock 2.4 GHz Evision receiver** on a Rainy 75 Pro ANSI running the `--rf24g` `compact-ram` build. See [hardware results](docs/benchmarks.md#hardware-coverage) and [how to test your board](docs/build.md#check-completion-on-hardware).
 
-This development build disables sleep and requires manual MCUboot confirmation.
+Release builds now use the port's deep sleep settings. By default, the keyboard sleeps after 15 minutes of inactivity without a USB host. Press any key to wake it.
 
 > [!CAUTION]
 > **The LEDs can reveal clues about passwords.** The predictor runs locally and keeps no typing log, but it cannot detect password fields. Turn off the backlight with **Fn + Backspace** before entering sensitive text.

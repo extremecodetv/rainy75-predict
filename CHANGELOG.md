@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## [1.0.1](https://github.com/extremecodetv/rainy75-predict/releases/tag/v1.0.1) — 2026-12-25
+
+### Fixed
+
+- All five release builds now confirm the MCUboot update about five seconds after initialization. Once confirmed, the firmware survives a reset. Version 1.0.0 required manual confirmation.
+- Restored Rainy75 deep sleep on both ports. By default the keyboard sleeps after 15 minutes of inactivity without a USB host.
+- The MCUboot header now reports the Rainy75 Predict version on both ports.
+- The build verifier accepts exact KiB totals printed as `KB` by the linker.
+
+### Changed
+
+- Use [`--test-image`](docs/build.md#developer-trials) for a manual-confirmation build with deep sleep disabled. GitHub Actions checks this mode separately and packages only the regular builds.
+
 ## [1.0.0](https://github.com/extremecodetv/rainy75-predict/releases/tag/v1.0.0) — 2026-12-25
 
 ### Added
