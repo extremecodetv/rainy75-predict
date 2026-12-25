@@ -57,8 +57,15 @@
     const t = time * 50;
     const colors = new Map();
     let press = null;
-    if (effect === "gpt-t9") {
-      const frame = (time + 3.05) % 4.65;
+    if (effect === "gpt-t9" && t < 36) {
+      // The one-shot selection cue uses 36 frames at the firmware's 50 Hz.
+      const age = Math.floor(t);
+      const gain = age >= 20 ? 36 - age : Math.min(16, 4 + 2 * Math.abs(age - 12));
+      for (const [i, key] of [..."GPT9"].entries()) {
+        colors.set(key, hints[i].map(channel => channel * b * gain / 16));
+      }
+    } else if (effect === "gpt-t9") {
+      const frame = (time - 0.72 + 3.05) % 4.65;
       const at = Math.min(11, Math.floor(frame / 0.22));
       for (let i = 0; i < 3; i++) {
         colors.set(predictions[at][i], hints[i].map(channel => channel * b));
