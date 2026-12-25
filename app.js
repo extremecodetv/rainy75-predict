@@ -16,7 +16,7 @@
     rain: ["Rain", "Streaks of light fall from the function row to the space bar.", "44d7ff 507bff"],
     heatmap: ["Heatmap", "Frequently pressed keys glow hotter, then slowly cool down.", "f8423d ff8927 ffe881"],
     speedcolour: ["Speed color", "The faster you type, the brighter and richer the color becomes.", "52de89 63ffc1"],
-    "gpt-t9": ["GPT-T9", "G, P, T and 9 flash on selection. Hold both Shift keys to enable hints. A cyan Tab accepts a completion over USB.", "a8f668 ffc350 af75ff 4ad8ee"],
+    "gpt-t9": ["GPT-T9", "G, P, T and 9 flash on selection. Hints appear as you type. Press Tab while it glows cyan to finish a word on the active output.", "a8f668 ffc350 af75ff 4ad8ee"],
   };
   const names = Object.keys(effects);
   const label = id => Object.hasOwn(effects, id) ? effects[id][0] : String(id);
