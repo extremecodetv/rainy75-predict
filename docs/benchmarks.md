@@ -48,4 +48,6 @@ Earlier USB and BLE builds were tested on a Rainy 75 Pro ANSI. USB letter hints 
 
 The `--rf24g` build from `b6bd43f` booted on a Rainy 75 Pro ANSI in MCUboot test mode using the default `compact-ram` profile. Readback matched all 435,152 bytes of the running image and all 325,936 bytes of the confirmed fallback. The GPT-T9 lighting setting survived the update. With the keyboard's USB cable disconnected, the tester confirmed typing and next-letter hints through the stock Evision receiver (`320F:5088`).
 
-Native and RV32 QEMU tests cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions, stale predictions and a failed USB key release during an output change. The GPT-T9 selection pulse, Bluetooth hints, wireless Tab behavior and switching outputs mid-word still need physical testing. End-to-end latency and battery impact remain unmeasured.
+The `--rf24g` `compact-ram` build with the GPT-T9 selection pulse booted in MCUboot test mode on the same board. Readback matched the 435,508-byte application and the 325,936-byte confirmed fallback. The tester confirmed the selection pulse on the physical keyboard.
+
+Native and RV32 QEMU tests cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions, stale predictions and a failed USB key release during an output change. Bluetooth hints, wireless Tab behavior and switching outputs mid-word still need physical testing. End-to-end latency and battery impact remain unmeasured.
