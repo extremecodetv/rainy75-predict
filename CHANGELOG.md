@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [1.0.0](https://github.com/extremecodetv/rainy75-predict/releases/tag/v1.0.0) — 2026-12-25
+
 ### Added
 
 - [GitHub Actions](docs/build.md#github-actions) builds all five ANSI variants and packages each verified test image with a memory report, checksum and licenses.
