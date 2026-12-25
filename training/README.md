@@ -51,7 +51,7 @@ python3 training/check_engine.py --native --engine .work/cache \
     --report artifacts/switch25/engine-check.json
 ```
 
-To use a verified export in your fork, replace `models/switch25.bin` with `model.bin` and update `HASHES["switch25.bin"]` in [prepare.py](../scripts/prepare.py) to match the export's SHA-256. Review the expected predictions in [test_model.py](test_model.py) and [the C tests](../tests/test.c). Run both regression tests above and the [firmware checks](../docs/build.md#build-rainy75-predict). Keep the original format and dimensions for the existing C engine.
+To use a verified export in your fork, replace `models/switch25.bin` with `model.bin` and update `HASHES["switch25.bin"]` in [prepare.py](../scripts/prepare.py) to match the export's SHA-256. Review the expected next keys in [test_model.py](test_model.py) and [test.c](../tests/test.c), and the word endings in [completion.c](../tests/completion.c). Run both regression tests above and the [firmware checks](../docs/build.md#build-rainy75-predict). Keep the original format and dimensions for the existing C engine.
 
 ## Try another language pair
 

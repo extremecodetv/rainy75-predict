@@ -42,7 +42,7 @@ python3 scripts/prepare.py --offline --engine /path/to/makes_sense/firmware \
     --words /path/to/words.bin --ru-words /path/to/ru_50k.txt
 ```
 
-The tests run on RV32 QEMU by default. For a host C compiler, use `bash scripts/test.sh ../rainy75-zmk --native`. The suites cover model predictions, all 31,049 Russian dictionary prefixes, the RGB overlay, hint and Tab offer expiry, endpoint changes and HID reports. The adapter and Tab tests simulate USB and Bluetooth. Passing the dongle fork to the test script adds protocol, status LED and wireless output tests.
+The tests run on RV32 QEMU by default. For a host C compiler, use `bash scripts/test.sh ../rainy75-zmk --native`. Both modes test model predictions, all 31,049 Russian dictionary prefixes, the RGB overlay, hint expiry and Tab completion. The USB and Bluetooth tests simulate HID reports and connection changes. Passing the dongle fork adds the Evision packet parser, transmit queue, simulated radio acknowledgements and status LED tests. See [hardware results](benchmarks.md#hardware-coverage) for the separate typing checks.
 
 ## Build profiles
 
@@ -61,7 +61,7 @@ bash scripts/build.sh ../rainy75-zmk --profile compact-ram
 
 Both compact profiles lower the Zephyr default, ZMK and Bluetooth HCI driver log levels at compile time. Modules that set their own level can still emit informational messages. The smaller buffer in `compact-ram` can drop more diagnostics during bursts. Use `standard` to investigate issues. All profiles keep the same model, dictionaries, logger stack, USB serial buffers, MCUmgr and Studio transports.
 
-The build checks effective logging settings, selected ZMK options, linked calls, embedded assets, memory layout, image header, hash and size. The application uses the port's open BLE controller. See [measured footprints](benchmarks.md#firmware-footprint).
+The build checks effective logging settings, selected ZMK options, linked calls, embedded assets, memory layout, image header, hash and size. The application uses the port's open BLE controller. All profiles [allocate 1,024 bytes](../conf/completion.conf) for the Bluetooth HID thread stack. See [measured footprints](benchmarks.md#firmware-footprint).
 
 ### Local build outputs
 
@@ -105,9 +105,9 @@ The script checks [the fork's patched trees](../scripts/trees-rf24g.lock) and st
 
 1. For first pairing, unplug the receiver. Hold **Fn + F4** for at least two seconds until F4 blinks green. Plug the receiver back in. Look for solid green on F4 while holding Fn. The keyboard saves the pairing locally. The image contains no factory pairing ID.
 2. Tap **Fn + F4** to toggle the dongle. **Fn + Home** cycles USB → 2.4 GHz → Bluetooth → USB, skipping unpaired outputs and unavailable USB. **Fn + F1–F3** select Bluetooth profiles. The dongle and Bluetooth share a radio.
-3. Keep **GPT-T9** selected and the backlight on. After switching outputs, type a letter to see fresh hints. During pairing the status LEDs take priority. On either wireless output, Tab stays a regular key even with the USB cable attached.
+3. Keep **GPT-T9** selected and the backlight on. After switching outputs, type a letter to see fresh hints. During pairing the status LEDs take priority. When Tab glows cyan, completion uses the selected output even if the USB cable is charging the keyboard.
 
-Saved Studio bindings can override these shortcuts. To check a new build, test the dongle with the cable connected and disconnected, then return to USB and start a fresh word. A suggestion from the previous output should never carry over. See [hardware precautions](#hardware-precautions) before any trial.
+Saved Studio bindings can override these shortcuts. See [hardware precautions](#hardware-precautions) before any trial.
 
 ## Hardware precautions
 
@@ -121,8 +121,20 @@ The test profile disables sleep and uses manual confirmation. Review the inherit
 - Hints start automatically when you type with GPT-T9 and the backlight on. Pausing never disables the predictor. Choose another effect or turn off the backlight to stop predictions.
 - The [worker](../src/adapter.c) initializes on the first eligible key. [Session state](../src/session.c) tracks a 16-key queue and discards stale results. A full queue or an edit starts fresh context. The model processes up to 63 keys plus the start token. Its 33,280-byte KV cache lives in ILM.
 - The model sees letters, spaces and seven US punctuation keys that double as Russian letters. Shifted punctuation, navigation, shortcuts and digits clear the context. Layer, connection, endpoint, Bluetooth profile and pairing changes also clear the context. Direct host RGB, pairing code entry and connection animations temporarily suppress hints.
-- [Letter hints](../src/lighting.c) normally last 1.5 seconds. A visible [Tab offer](../src/tab.c) expires three seconds after the last letter. Modifiers, Caps Lock and other held keys block acceptance. A saved Studio binding can override the default Tab. Remapping keys can change where hints appear.
-- Accepted suffixes use paired USB HID press and release reports. The keyboard never changes existing text or appends a space. Disconnecting during completion can leave a partial word.
+- [Letter hints](../src/lighting.c) normally last 1.5 seconds. A [Tab offer](../src/tab.c) expires three seconds after the last letter. Only the physical Tab key on the base layer can accept a fresh, visible cyan offer. Modifiers, Caps Lock and other held keys block acceptance. A saved Studio binding can override the default Tab. Remapping keys can change where hints appear.
+- USB must be ready for HID reports. [Bluetooth](../src/ble.c) requires an encrypted connection and a host subscribed to keyboard notifications. The [2.4 GHz driver](../src/radio.inc) checks for a recent acknowledgement from the paired receiver. Until the link is ready, GPT-T9 can show letter hints only.
+- The keyboard sends a press and a release for each added letter to the original host. It leaves existing text intact and adds no space. Switching outputs or Bluetooth profiles, losing the connection or pressing another key can interrupt delivery and leave a partial word. The remaining letters never move to another output.
+- When leaving 2.4 GHz mode during a synthetic keypress, the driver allows up to six 1 ms waits for the receiver to acknowledge the release. A radio outage can still prevent the release from arriving. Switching back to the receiver forces a fresh keyboard report.
+
+## Check completion on hardware
+
+Follow the [hardware precautions](#hardware-precautions) and use a scratch editor on each host. Select GPT-T9, turn on lighting and turn off Caps Lock. See [hardware coverage](benchmarks.md#hardware-coverage) for the results recorded so far.
+
+1. On USB, type `see you tomo`, release all keys and tap **Tab** while it glows cyan. Expect `see you tomorrow`. Check for exactly two consecutive **r** characters and no trailing space.
+2. On a fresh line, press the physical keys `G H B D` and accept the next cyan offer. Expect `ghbdtn` on US English or the Russian greeting on the standard Russian layout. The added keys should be **T** and **N** in both cases.
+3. Repeat both checks on Bluetooth and, with `--rf24g`, on the dongle. Test each wireless output first with the cable unplugged, then while charging over USB. Confirm that only the selected host receives the ending.
+4. Let the cyan offer expire, then tap **Tab**. Check ordinary Tab behavior. Try a fresh prefix with Caps Lock on and another with Shift held when you press Tab. Neither case should add letters.
+5. Switch outputs or Bluetooth profiles while Tab is cyan. The offer should disappear. Start a fresh word on the new host. If you interrupt a completion already in progress, check that no remaining letters reach the new host.
 
 ## Sources and terms
 

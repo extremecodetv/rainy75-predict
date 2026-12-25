@@ -8,7 +8,7 @@ Keep documentation and code comments in English. This ZMK module targets the Rai
 - Use Linux or WSL. Follow [the build guide](docs/build.md) to prepare the sibling `../rainy75-zmk` checkout. The build checks its revision and the patched trees in `scripts/trees.lock`.
 - Edit `scripts/profile.py` or `scripts/keymap.py` for port integration. The scripts regenerate the staged copy in `.work/`. Keep the upstream checkout clean.
 - Keep inference in the worker in `src/adapter.c`. RGB rendering and key events must stay responsive. Discard stale predictions on context or endpoint changes.
-- Check the dongle state before the ZMK endpoint. USB can still appear selected while the dongle owns HID. Both wireless outputs get letter hints only. USB completion requires a fresh, visible GPT-T9 offer and a physical Tab press.
+- Check the dongle state before the ZMK endpoint. USB can still appear selected while the dongle owns HID. On every output, require a fresh, visible GPT-T9 offer and a physical Tab press. Bind each suffix to the original host and cancel on a route change. Never fall back to another output.
 - Keep the physical key mapping consistent across `src/keys.h`, `src/lighting.c`, `training/corpus.py` and `scripts/ruwords.py`. The host owns the layout.
 
 ## Verification

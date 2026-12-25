@@ -32,7 +32,7 @@ build="$repo/.work/build"
 revision=cb4b7edeb9f8a6d4d81b48ddfb3b145a0a97cd5d
 lock="$repo/scripts/trees.lock"
 dts="-DRAINY75_ANSI"
-extra_conf=""
+extra_conf=";$repo/conf/completion.conf"
 verify_args=()
 if (( rf24g )); then
     revision=4cd7dee59e8f230de1898f81bd919bd7637eef17
@@ -96,8 +96,9 @@ west build -p -b rainy75 -d "$build" zmk-src/app -- \
 objdump="$ZEPHYR_SDK_INSTALL_DIR/riscv64-zephyr-elf/bin/riscv64-zephyr-elf-objdump"
 "$objdump" -d "$build/zephyr/zmk.elf" > "$build/disassembly.txt"
 radio_calls=()
-if (( rf24g )); then radio_calls=(rp_rf_changed rp_usb_injecting); fi
+if (( rf24g )); then radio_calls=(rp_rf_changed rp_usb_injecting rp_rf_start rp_rf_ready); fi
 for target in rp_input rp_next ms_step rp_publish rp_complete rp_ru_lookup rp_offer rp_accept rp_take_offer \
+    rp_delivery_valid rp_ble_ready rp_ble_start \
     rp_lighting_changed rp_render_hints rp_profile_select rp_profile_draw rp_paint rrgb_overlay_bat_low_render "${radio_calls[@]}"; do
     grep -E "[[:space:]](jal|jalr|j)[[:space:]].*<$target>" "$build/disassembly.txt"
 done

@@ -34,11 +34,9 @@ bool rp_usb_injecting(void) {
 }
 #endif
 
-static bool usb_idle(void) {
+static bool hid_idle(void) {
     const struct zmk_hid_keyboard_report_body *body = &zmk_hid_get_keyboard_report()->body;
-    if (body->modifiers || !zmk_usb_is_hid_ready() || zmk_usb_get_status() == USB_DC_SUSPEND) {
-        return false;
-    }
+    if (body->modifiers) return false;
     /* A held key could be one of the letters we would subsequently release.
      * Both NKRO bitmaps and HKRO lists are zero when the keyboard is idle. */
     for (size_t i = 0; i < sizeof(body->keys); ++i) {
@@ -49,40 +47,25 @@ static bool usb_idle(void) {
     return true;
 }
 
-static bool ready(void) {
-#ifdef CONFIG_RAINY75_RF_24G
-    if (rf24g_is_enabled()) return false;
-#endif
+bool rp_keyboard_idle(void) {
     return zmk_keymap_highest_layer_active() == 0 && !zmk_hid_get_explicit_mods() &&
-           zmk_endpoint_get_selected().transport == ZMK_TRANSPORT_USB &&
-           !zmk_ble_passkey_entry_active() && usb_idle();
+           !zmk_ble_passkey_entry_active() && hid_idle();
 }
 
-static bool complete(void) {
-    char suffix[RP_SUFFIX_MAX + 1];
-    unsigned n = rp_accept(suffix);
-    if (!n || n > RP_SUFFIX_MAX) {
-        return false;
-    }
-    for (unsigned i = 0; i < n; ++i) {
-        if (suffix[i] == ' ' || !rp_key_hid(suffix[i])) {
-            return false;
-        }
-    }
-
+static void send_usb(const uint8_t *keys, unsigned n, uint32_t token) {
     /* Stay on the keymap thread. ZMK's USB driver paces interrupt transfers.
      * Direct HID reports never feed synthetic letters back to the predictor,
      * and cannot be rerouted to Bluetooth if the selected endpoint changes. */
 #ifdef CONFIG_RAINY75_RF_24G
     atomic_set(&injecting, 1);
 #endif
-    for (unsigned i = 0; i < n && ready(); ++i) {
-        zmk_key_t key = rp_key_hid(suffix[i]);
+    for (unsigned i = 0; i < n && rp_delivery_valid(token); ++i) {
+        zmk_key_t key = keys[i];
         zmk_hid_keyboard_press(key);
         int down = zmk_usb_hid_send_keyboard_report();
         zmk_hid_keyboard_release(key);
         int up = zmk_usb_hid_send_keyboard_report();
-        if (up && usb_idle()) {
+        if (up && hid_idle() && zmk_usb_is_hid_ready() && zmk_usb_get_status() != USB_DC_SUSPEND) {
             /* Retry the empty USB report even if the output switched mid-key. */
             up = zmk_usb_hid_send_keyboard_report();
         }
@@ -93,12 +76,40 @@ static bool complete(void) {
 #ifdef CONFIG_RAINY75_RF_24G
     atomic_set(&injecting, 0);
 #endif
+}
+
+static bool complete(void) {
+    char suffix[RP_SUFFIX_MAX + 1];
+    struct rp_delivery delivery;
+    unsigned n = rp_accept(suffix, &delivery);
+    if (!n || n > RP_SUFFIX_MAX) return false;
+    uint8_t keys[RP_SUFFIX_MAX];
+    for (unsigned i = 0; i < n; ++i) {
+        keys[i] = rp_key_hid(suffix[i]);
+        if (suffix[i] == ' ' || !keys[i]) return false;
+    }
+
+    switch (delivery.output) {
+    case RP_USB:
+        send_usb(keys, n, delivery.token);
+        break;
+    case RP_BLE:
+        rp_ble_start(keys, n, delivery.token);
+        break;
+#ifdef CONFIG_RAINY75_RF_24G
+    case RP_RF:
+        rp_rf_start(keys, n, delivery.token);
+        break;
+#endif
+    default:
+        return false;
+    }
     /* Never move focus after a partial completion or transport failure. */
     return true;
 }
 
 static int pressed(struct zmk_behavior_binding *binding, struct zmk_behavior_binding_event event) {
-    if (event.position == TAB_POSITION && ready() && complete()) {
+    if (event.position == TAB_POSITION && rp_keyboard_idle() && complete()) {
         consumed = true;
         return ZMK_BEHAVIOR_OPAQUE;
     }
