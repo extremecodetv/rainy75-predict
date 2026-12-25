@@ -45,6 +45,9 @@ The [model](models/switch25.bin) gets no layout signal and can guess wrong. A se
 
 ## Train your own model
 
+> [!TIP]
+> Want hints that match how you write? Try [fine-tuning on your own sent messages](training/README.md#fine-tune-on-your-own-messages). In one offline test, the next Russian letter appeared among the three highlighted keys **66.94%** of the time, up from **56.38%**. Accuracy on general English text fell, so keep both languages in your training data if you use both.
+
 Try a short CPU run with Python 3, PyTorch and NumPy. Run these commands from the repository root. The first and last steps download public data on first use. You can leave the keyboard unplugged.
 
 ```sh
