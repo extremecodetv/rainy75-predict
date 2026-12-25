@@ -1,8 +1,24 @@
 # Build and test
 
-Use Linux x86-64 or Ubuntu in WSL. Keep this repository and the port as **sibling directories** in the Linux filesystem. The scripts do not talk to the keyboard.
+## GitHub Actions
+
+> [!WARNING]
+> **Flashing over stock firmware can brick the keyboard.** These are experimental MCUboot test applications for the Rainy 75 Pro ANSI. Read the [hardware precautions](#hardware-precautions) first.
+
+Sign in to GitHub, open [Build firmware](https://github.com/extremecodetv/rainy75-predict/actions/workflows/firmware.yml) and select a successful **main** run. Download one ZIP under **Artifacts**.
+
+| Outputs | Artifact prefix | Profiles |
+| --- | --- | --- |
+| USB + Bluetooth | `rainy75-ansi-usb-ble-` | `standard`, `compact`, `compact-ram` |
+| USB + Bluetooth + Evision dongle | `rainy75-ansi-rf24g-` | `compact`, `compact-ram` |
+
+We tested **`rainy75-ansi-rf24g-compact-ram`** on [our keyboard](benchmarks.md#hardware-coverage). Each archive contains one application, `memory.json`, source credits, licenses and `SHA256SUMS`. Run `sha256sum -c SHA256SUMS` in the extracted directory to check the file. The archives expire after 30 days.
+
+The [workflow](../.github/workflows/firmware.yml) runs native and RV32 QEMU tests and builds all five profiles for firmware changes in PRs to `main`, pushes to `main` and `v*` tags. Maintainers can also choose **Run workflow**. The job summary lists image size, spare slot space and free static RAM. CI does not test a physical board.
 
 ## Prepare the port once
+
+Use Linux x86-64 or Ubuntu in WSL. Keep this repository and the port as **sibling directories** in the Linux filesystem. The scripts do not talk to the keyboard.
 
 Install Git, CMake, Ninja, Python with venv and the [pinned port's build prerequisites](https://github.com/scholzri/rainy75-zmk/blob/cb4b7edeb9f8a6d4d81b48ddfb3b145a0a97cd5d/INSTALL.md#4-build-from-source). Install [Zephyr SDK 0.17.0](https://github.com/zephyrproject-rtos/sdk-ng/releases/tag/v0.17.0) with the RISC-V toolchain and host tools, including QEMU, under `rainy75-zmk/toolchain/zephyr-sdk-0.17.0`. Run the SDK setup before building. Configure a Git author name and email so the port can apply its patches.
 

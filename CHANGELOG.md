@@ -4,6 +4,7 @@
 
 ### Added
 
+- [GitHub Actions](docs/build.md#github-actions) builds all five ANSI variants and packages each verified test image with a memory report, checksum and licenses.
 - G, P, T and 9 light up when you cycle to GPT-T9. The keys pulse and fade when you release Fn or select the effect in Lighting Studio.
 - [Lighting Studio](https://extremecodetv.github.io/rainy75-predict/) previews the 13 lighting effects, edits the startup profile and effect cycle, and verifies changes over USB or Bluetooth.
 - Optional [2.4 GHz Evision dongle build](docs/build.md#24-ghz-dongle) using jfiedelak's Rainy75 port. It supports pairing and three-way output selection.
