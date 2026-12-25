@@ -12,7 +12,7 @@ The Rainy 75 Pro ANSI test build has **8,588 bytes** of application space left w
 | `compact` | 421,336 | 29,224 | 124,428 | 6,644 |
 | `compact-ram` | 421,336 | 29,224 | 121,356 | 9,716 |
 
-The application limit is 450,560 bytes. DLM and ILM each have 131,072 bytes. All three builds use 41,024 bytes of ILM, leaving 90,048 free. The compact profiles were compiled and verified offline. Only the standard profile has been tried on hardware.
+The application limit is 450,560 bytes. DLM and ILM each have 131,072 bytes. All three builds use 41,024 bytes of ILM, leaving 90,048 free. The `compact` profile has only been verified offline.
 
 The application budget reserves two 4,096-byte sectors for MCUboot. It includes the packed model (36,060 bytes), English dictionary (24,565 bytes) and Russian dictionary (39,276 bytes). The 33,280-byte key/value cache lives in ILM. The RAM figures describe static allocations. Peak stack usage under load remains unmeasured.
 
@@ -42,4 +42,4 @@ The [C engine check](../training/README.md#check-the-included-model) replays fou
 
 ## Hardware coverage
 
-USB letter hints and Tab completion were tested on a Rainy 75 Pro ANSI. The build with Bluetooth hints booted on the board and its image was verified over USB. Bluetooth hints and Tab behavior were checked with simulated endpoints only. Radio behavior, end-to-end latency and battery impact still need physical measurements.
+USB letter hints and Tab completion were tested on a Rainy 75 Pro ANSI. The `standard` and `compact-ram` builds with Bluetooth hints booted on the board and their images were verified over USB. The `compact-ram` trial also passed fallback readback, USB enumeration, RGB heartbeat and lighting settings checks. Physical typing on that profile still needs verification. Bluetooth hints and Tab behavior were checked with simulated endpoints only. Radio behavior, end-to-end latency and battery impact still need physical measurements.
