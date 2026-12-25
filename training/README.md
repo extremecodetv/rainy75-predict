@@ -40,6 +40,88 @@ python3 training/evaluate.py --model artifacts/switch25/model.bin \
 2. **Train and export.** The lowest mean validation loss across both languages determines which checkpoint becomes `best.pt` and which weights go into `model.bin`. The run records the step, timing and export SHA-256 in `train.json`.
 3. **Score your export.** Keep `--model` in the evaluation command. Omitting it evaluates the bundled weights. Compare `controls.en_ud.top3` and `controls.ru_ud.top3` in `evaluation.json` with the [reference results](../docs/benchmarks.md#next-key-accuracy). Results can vary with hardware and library versions.
 
+## Fine-tune on your own messages
+
+For everyday typing, start with messages or emails you wrote yourself. They capture your abbreviations, slang and the words you tend to use together. Fine-tune the bundled model first. If Tab still misses your vocabulary, adapt the [completion dictionary](../scripts/ruwords.py) separately.
+
+### What changed for one writer
+
+We fine-tuned on 8,013 distinct messages, mostly in Russian, and used a later validation set to choose the checkpoint and dictionary. We then replayed the same 1,001 held-out messages through the firmware's C prediction and completion functions on a computer. We excluded messages seen during training or validation and reset the context for each message.
+
+| Model | Russian dictionary | Top 1 | Top 3 | Exact Tab completions / offers |
+| --- | --- | ---: | ---: | ---: |
+| Bundled | Bundled | 31.89% | 56.38% | 687 / 1,386 (49.57%) |
+| Bundled | Personalized | 31.89% | 56.38% | 764 / 1,406 (54.34%) |
+| Fine-tuned | Bundled | 42.87% | 66.94% | 921 / 1,756 (52.45%) |
+| Fine-tuned | Personalized | 42.87% | 66.94% | 1,115 / 2,069 (53.89%) |
+
+**LEDs.** We scored 46,714 Russian letters, skipping the first key of each 63-key window. Top 1 counts hits on the highest-ranked key. Top 3 counts hits on any of the three highlighted keys. Changing the dictionary alone had no effect on either score.
+
+**Tab.** We checked for an offer after the fourth letter of each of 6,007 Russian words. Only an exact match for the rest of the word counted. With both changes, the keyboard got **428 more endings right** and made 683 more offers. The custom dictionary added 1,350 word forms seen in at least three distinct training messages and adjusted frequency ranks. We did not measure typing speed or how often someone would press Tab.
+
+**Trade-off.** On the [public sentence tests](../docs/benchmarks.md#next-key-accuracy), top-three accuracy fell from **60.39% to 57.52%** in Russian and **59.24% to 32.39%** in English. If you type in both languages, include both and check them separately before flashing.
+
+<details>
+<summary>Try it locally with your own dataset</summary>
+
+Remove other people's text, quoted replies, signatures, links, identifiers and secrets. Keep the files, weights, custom dictionaries and resulting firmware private.
+
+From the repository root, create `.work/personal/` and save one message per line in three UTF-8 files. Use the oldest messages for `train.txt`, the next batch for `valid.txt` and the most recent ones for `test.txt`. The snippet below keeps the first copy of each normalized message.
+
+Run this in Bash with NumPy and PyTorch installed. The trainer samples two pools equally. Using the same rows for both preserves your language mix.
+
+```bash
+python3 - <<'PY'
+from pathlib import Path
+import numpy as np
+from training.corpus import WORD, pack
+
+root = Path(".work/personal")
+seen = set()
+def split(name):
+    lines = (root / f"{name}.txt").read_text(encoding="utf-8").splitlines()
+    messages = []
+    for line in lines:
+        text = " ".join(WORD.findall(line.lower()))
+        if len(text) >= 2 and text not in seen:
+            messages.append(text)
+            seen.add(text)
+    if not messages:
+        raise ValueError(f"No usable messages in {name}")
+    return pack(messages)
+
+train, _ = split("train")
+valid, _ = split("valid")
+test, tags = split("test")
+np.savez(root / "data.npz", ru=train, en=train, val_ru=valid, val_en=valid)
+np.savez(root / "test.npz", rows=test, tags=tags)
+PY
+python3 training/train.py --init models/switch25.bin --data .work/personal \
+    --out artifacts/personal --steps 12800 --batch 32 --lr .001 --mix 0
+```
+
+These are the settings from the example. For a CPU smoke test, add `--device cpu` and reduce `--steps` to 100. Use a fresh output directory for each run. Once you have chosen a checkpoint using validation loss, compare it with the original on the reserved messages.
+
+```bash
+PYTHONPATH=training python3 - <<'PY'
+import numpy as np
+from evaluate import score
+from model import Model
+
+data = np.load(".work/personal/test.npz")
+tags = data["tags"]
+tags[:, 1] = 0  # No prediction before the first key in a window.
+for path in ("models/switch25.bin", "artifacts/personal/model.bin"):
+    model = Model().load_packed(path).eval()
+    for language, label in (("ru", 1), ("en", 2)):
+        print(path, language, score(model, data["rows"], tags == label, "cpu"))
+PY
+```
+
+This Python check scores next-key predictions only. The training command leaves the firmware and Tab dictionaries unchanged.
+
+</details>
+
 ## Check new weights before building
 
 The training run leaves the firmware unchanged. To compare your export against the C engine, run the following from the repository root with a host C compiler. The first command prepares the engine while the bundled weights are still in place.
