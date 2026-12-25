@@ -51,7 +51,7 @@ Use a fresh output directory for each run. See the [full 24,000-step recipe](tra
 
 The [compact build](docs/build.md#build-profiles) frees **20,636 bytes of flash** by reducing firmware diagnostics. Use `--profile compact-ram` to also shrink the log buffer. Both keep the full model and both dictionaries. The default `standard` build preserves the original logging settings.
 
-USB hints and completion worked on the board. The Bluetooth build booted on hardware. The optional dongle build has passed offline checks only. Both wireless modes still need a physical typing test. See [measurements and test coverage](docs/benchmarks.md).
+We tested the [2.4 GHz build](docs/build.md#24-ghz-dongle) on a Rainy 75 Pro ANSI with the stock Evision receiver (`320F:5088`). Wireless typing and GPT-T9 letter hints worked with the USB cable unplugged. Earlier builds also passed USB hint and completion tests. Bluetooth hints still need a physical typing test. See [measurements and test coverage](docs/benchmarks.md).
 
 > [!WARNING]
 > This is a development build with sleep disabled and manual MCUboot confirmation. Read the [hardware precautions](docs/build.md#hardware-precautions) before any trial. The predictor runs locally and keeps no typing log, but it cannot recognize password fields. The LEDs can reveal clues about your input.

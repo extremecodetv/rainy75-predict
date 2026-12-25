@@ -46,4 +46,6 @@ The [C engine check](../training/README.md#check-the-included-model) replays fou
 
 Earlier USB and BLE builds were tested on a Rainy 75 Pro ANSI. USB letter hints and Tab completion worked. The `standard` and `compact-ram` builds with Bluetooth hints booted on the board and their images were verified over USB. The `compact-ram` trial also passed fallback readback, USB enumeration, RGB heartbeat and lighting settings checks.
 
-The builds in the table have been checked offline. Native and RV32 QEMU tests cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions, stale predictions and a failed USB key release during an output change. Physical radio pairing, wireless typing, end-to-end latency and battery impact still need testing.
+The `--rf24g` build from `b6bd43f` booted on a Rainy 75 Pro ANSI in MCUboot test mode using the default `compact-ram` profile. Readback matched all 435,152 bytes of the running image and all 325,936 bytes of the confirmed fallback. The GPT-T9 lighting setting survived the update. With the keyboard's USB cable disconnected, the tester confirmed typing and next-letter hints through the stock Evision receiver (`320F:5088`).
+
+Native and RV32 QEMU tests cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions, stale predictions and a failed USB key release during an output change. Bluetooth hints, wireless Tab behavior and switching outputs mid-word still need physical testing. End-to-end latency and battery impact remain unmeasured.
