@@ -33,8 +33,7 @@ static atomic_t rf_state;
  * staged driver calls this on mode changes, including pairing and re-pairing. */
 void rp_rf_changed(uint8_t state) {
     k_spinlock_key_t key = k_spin_lock(&lock);
-    bool signal = session.enabled;
-    rp_stop(&session);
+    bool signal = rp_stop(&session);
     atomic_set(&rf_state, state);
     k_spin_unlock(&lock, key);
     if (signal) k_sem_give(&wake);
@@ -46,12 +45,27 @@ static bool gpt_t9(void) {
     return name && strcmp(name, "gpt-t9") == 0;
 }
 
+static bool predictions_selected(void) {
+    return rrgb_param_get(RRGB_P_ON) && !rrgb_host_active() && gpt_t9();
+}
+
+/* The RGB thread can stop rendering when the user turns the lights off.
+ * Invalidate outstanding work on the settings change itself, even if the
+ * user switches back before the next frame. */
+void rp_lighting_changed(void) {
+    if (predictions_selected()) return;
+    k_spinlock_key_t key = k_spin_lock(&lock);
+    bool signal = rp_stop(&session);
+    k_spin_unlock(&lock, key);
+    if (signal) k_sem_give(&wake);
+}
+
 enum rp_hint_mode { RP_NO_HINTS, RP_USB_COMPLETION, RP_LETTERS_ONLY };
 
 /* A cable can power the keyboard while it types wirelessly. */
 static enum rp_hint_mode hint_mode(void) {
-    if (atomic_get(&failed) || zmk_ble_passkey_entry_active() || rrgb_host_active() ||
-        !rrgb_param_get(RRGB_P_ON)) return RP_NO_HINTS;
+    if (atomic_get(&failed) || !predictions_selected() || zmk_ble_passkey_entry_active())
+        return RP_NO_HINTS;
 
 #ifdef CONFIG_RAINY75_RF_24G
     /* Block both directions of a handover until the driver reports its state. */
@@ -79,8 +93,7 @@ static int observe(const zmk_event_t *eh) {
     bool signal;
     k_spinlock_key_t key = k_spin_lock(&lock);
     if (!allow) {
-        signal = session.enabled;
-        rp_stop(&session);
+        signal = rp_stop(&session);
     } else {
         uint32_t hid = k->usage_page == HID_USAGE_KEY ? k->keycode : 0;
         signal = rp_input(&session, hid, mods, k->state, k_uptime_get_32());
@@ -100,7 +113,7 @@ ZMK_SUBSCRIPTION(rp_events, zmk_ble_active_profile_changed);
 ZMK_SUBSCRIPTION(rp_events, zmk_ble_auth_state_changed);
 
 static bool can_offer(void) {
-    return hint_mode() == RP_USB_COMPLETION && gpt_t9() && rrgb_param_get(RRGB_P_VAL) &&
+    return hint_mode() == RP_USB_COMPLETION && rrgb_param_get(RRGB_P_VAL) &&
            !(zmk_hid_indicators_get_current_profile() & BIT(HID_USAGE_LED_CAPS_LOCK - 1)) &&
            rrgb_overlay_key_reactive(0, rrgb_now());
 }
@@ -164,10 +177,7 @@ static void infer(void *a, void *b, void *c) {
     k_sem_take(&wake, K_FOREVER);
     for (;;) {
         k_spinlock_key_t key = k_spin_lock(&lock);
-        uint32_t now = k_uptime_get_32();
-        rp_idle(&session, now);
         struct rp_job job = rp_take(&session);
-        k_timeout_t timeout = session.enabled ? K_MSEC(RP_IDLE_MS - (now - session.last)) : K_FOREVER;
         k_spin_unlock(&lock, key);
 
         if (initialized && generation != job.generation) {
@@ -175,7 +185,7 @@ static void infer(void *a, void *b, void *c) {
         }
         generation = job.generation;
         if (!job.key) {
-            k_sem_take(&wake, timeout);
+            k_sem_take(&wake, K_FOREVER);
             continue;
         }
         if (!initialized) {

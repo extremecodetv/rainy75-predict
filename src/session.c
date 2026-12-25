@@ -11,6 +11,7 @@ static void clear_frame(struct rp_session *s) {
 
 static void discard(struct rp_session *s) {
     s->generation++;
+    s->has_context = false;
     clear_frame(s);
     memset(s->prefix, 0, sizeof s->prefix);
     s->length = 0;
@@ -18,43 +19,28 @@ static void discard(struct rp_session *s) {
     s->count = s->head = 0;
 }
 
-void rp_stop(struct rp_session *s) {
-    discard(s);
-    s->enabled = false;
+/* The adapter gates input by effect and output. Only wake the worker if
+ * there is queued input or model context to invalidate. */
+bool rp_stop(struct rp_session *s) {
+    bool signal = s->has_context;
+    if (signal) discard(s);
     s->shifts = 0;
-}
-
-bool rp_idle(struct rp_session *s, uint32_t now) {
-    if (s->enabled && now - s->last >= RP_IDLE_MS) {
-        rp_stop(s);
-        return true;
-    }
-    return false;
+    return signal;
 }
 
 bool rp_input(struct rp_session *s, uint32_t hid, uint8_t mods, bool down, uint32_t now) {
-    bool expired = rp_idle(s, now);
     /* Observe both Shift keys independently of HID listener ordering. */
     uint8_t bit = hid == 0xe1 ? 1 : (hid == 0xe5 ? 2 : 0);
     if (bit) {
         uint8_t before = s->shifts;
         s->shifts = down ? before | bit : before & ~bit;
-        if (s->shifts == 3 && before != 3 && !(mods & ~0x22)) {
-            discard(s);
-            s->enabled = !s->enabled;
-            s->last = now;
-            s->frame.mode = s->enabled ? RP_ON : RP_OFF;
-            return true;
-        }
-        if (down && s->enabled && before != s->shifts) {
+        if (down && before != s->shifts) {
             clear_frame(s);
             s->ticket++;
         }
-        return expired;
+        return false;
     }
-    if (!s->enabled || !down) {
-        return expired;
-    }
+    if (!down) return false;
     char letter = rp_key_from_hid(hid);
     /* A shifted punctuation key can be a US shortcut or delimiter. */
     if ((mods & ~0x22) || !letter ||
@@ -65,6 +51,7 @@ bool rp_input(struct rp_session *s, uint32_t hid, uint8_t mods, bool down, uint3
     if (s->count == RP_QUEUE) {
         discard(s); /* Never let the model continue across a gap in input. */
     }
+    s->has_context = true;
     s->last = now;
     s->ticket++;
     clear_frame(s);
@@ -94,14 +81,14 @@ struct rp_job rp_take(struct rp_session *s) {
 }
 
 void rp_publish(struct rp_session *s, struct rp_job job, struct rp_hint hint, uint32_t now) {
-    if (s->enabled && job.key && job.generation == s->generation &&
+    if (job.key && job.generation == s->generation &&
         job.ticket == s->ticket && now - s->last < RP_HINT_MS) {
         s->frame = (struct rp_frame){.mode = RP_PREDICTION, .hint = hint};
     }
 }
 
 bool rp_eligible(const struct rp_session *s, struct rp_job job, uint32_t now) {
-    return s->enabled && !s->shifts && job.key && !s->count &&
+    return !s->shifts && job.key && !s->count &&
            s->length >= 3 && s->length <= RP_PREFIX_MAX &&
            job.generation == s->generation && job.ticket == s->ticket &&
            now - s->last < RP_HINT_MS;
@@ -124,7 +111,7 @@ bool rp_offer(struct rp_session *s, struct rp_job job, const char *suffix, unsig
 }
 
 unsigned rp_take_offer(struct rp_session *s, char *out, uint32_t now) {
-    if (!s->enabled || s->shifts || !s->shown || !s->offered || !out ||
+    if (s->shifts || !s->shown || !s->offered || !out ||
         now - s->last_frame >= RP_FRAME_MS || !rp_frame_get(s, now).tab) return 0;
     unsigned n = s->offered;
     memcpy(out, s->suffix, n + 1);
@@ -133,7 +120,7 @@ unsigned rp_take_offer(struct rp_session *s, char *out, uint32_t now) {
 }
 
 struct rp_frame rp_frame_get(const struct rp_session *s, uint32_t now) {
-    uint32_t ttl = s->frame.tab ? RP_TAB_MS : (s->frame.mode == RP_PREDICTION ? RP_HINT_MS : 600);
+    uint32_t ttl = s->frame.tab ? RP_TAB_MS : RP_HINT_MS;
     return now - s->last < ttl ? s->frame : (struct rp_frame){0};
 }
 
@@ -141,6 +128,10 @@ struct rp_frame rp_frame_get(const struct rp_session *s, uint32_t now) {
  * renderer leaves the profile or stops presenting fresh frames. */
 struct rp_frame rp_render_frame(struct rp_session *s, uint32_t now, bool allow_tab) {
     struct rp_frame frame = rp_frame_get(s, now);
+    if (frame.mode == RP_DARK) {
+        clear_frame(s);
+        return frame;
+    }
     frame.tab = frame.tab && allow_tab;
     s->shown = frame.tab;
     s->last_frame = now;

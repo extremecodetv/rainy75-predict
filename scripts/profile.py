@@ -12,6 +12,19 @@ def replace_once(text, old, new):
 
 
 def engine(text):
+    # Invalidate predictions even when the new RGB mode skips effect rendering.
+    host = "static void host_touch(void) {"
+    text = replace_once(text, host, """\
+extern void rp_lighting_changed(void);
+
+""" + host)
+    text = replace_once(text, "    host_mode = true;", """\
+    if (!host_mode) {
+        host_mode = true;
+        rp_lighting_changed();
+    }""")
+    changed = "static void state_changed(void) {"
+    text = replace_once(text, changed, changed + "\n    rp_lighting_changed();")
     # Preserve the port's battery cap, dimming, effect fades and overlay order.
     anchor = "static void render_once(enum rrgb_idle_state idle) {"
     text = replace_once(text, anchor, """\
@@ -116,7 +129,7 @@ def configurator(text):
     text = replace_once(text, '"heatmap", "speedcolour"];', '"heatmap", "speedcolour", "gpt-t9"];')
     anchor = '    walker: ["Walker (diagnostic)",'
     return replace_once(text, anchor,
-                        '    "gpt-t9": ["GPT-T9", "Hold both Shift keys for letter hints. Tab completion requires USB."],\n'
+                        '    "gpt-t9": ["GPT-T9", "Type to see next-letter hints. Tab completion requires USB."],\n'
                         + anchor)
 
 

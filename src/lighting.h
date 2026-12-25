@@ -2,7 +2,7 @@
 #include "predict.h"
 #include "color.h"
 
-enum rp_mode { RP_DARK, RP_ON, RP_OFF, RP_PREDICTION };
+enum rp_mode { RP_DARK, RP_PREDICTION };
 struct rp_frame {
     enum rp_mode mode;
     struct rp_hint hint;
