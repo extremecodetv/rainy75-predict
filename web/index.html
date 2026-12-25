@@ -7,25 +7,46 @@
   <meta name="color-scheme" content="dark">
   <title>Rainy75 · Lighting Studio</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
+  <noscript><style>.loading{display:none}</style></noscript>
+  <script defer src="keyboard.js"></script>
+  <script defer src="app.js?v=2"></script>
   <script defer src="vendor/rainy.js"></script>
   <script defer src="device.js"></script>
-  <script defer src="keyboard.js"></script>
-  <script defer src="app.js"></script>
 </head>
 <body>
   <header>
     <div class="wrap top">
       <div class="brand"><img src="mark.svg" alt="" width="34" height="34">Rainy75</div>
       <span class="product">Lighting Studio</span>
-      <div class="tools">
+      <div class="tools" hidden>
         <a data-icon="github" class="icon" aria-label="View on GitHub" title="View on GitHub" href="https://github.com/extremecodetv/rainy75-predict" rel="noopener" target="_blank"></a>
         <button data-icon="help" class="icon" id="help" aria-label="Keyboard shortcuts and help" title="Keyboard shortcuts and help"></button>
         <button class="primary" id="connection"><span data-icon="plug"></span><span id="connectText">Connect keyboard</span></button>
       </div>
     </div>
   </header>
-  <main class="wrap">
+  <section class="view wrap" id="welcome" aria-label="Lighting Studio" role="status">
+    <svg viewBox="0 0 220 86" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="aurora">
+          <stop stop-color="#b8f67c"/><stop offset=".48" stop-color="#48ead6"/><stop offset="1" stop-color="#9480ff"/>
+        </linearGradient>
+      </defs>
+      <rect x="1" y="1" width="218" height="84" rx="10" stroke="#424955" fill="#121417"/>
+      <g stroke="url(#aurora)" stroke-width="8" stroke-linecap="round">
+        <path stroke-dasharray=".1 14" d="M12 14H210 M12 28H210 M26 42H198 M32 56H186"/>
+        <path d="M12 42H13 M200 42H208 M12 56H19 M190 56H199 M12 71H15 M28 71H31 M44 71H47 M60 71H140 M153 71H156 M169 71H172 M185 71H188 M201 71H208"/>
+      </g>
+    </svg>
+    <h1>Rainy 75 Pro</h1>
+    <noscript>Enable JavaScript to preview lighting effects.</noscript>
+    <div class="loading">
+      <p>Loading lighting preview…</p>
+      <p>Preview hasn't started. <a href="">Reload Studio</a> or try desktop Chrome or Edge.</p>
+    </div>
+  </section>
+  <main class="wrap" hidden>
     <aside id="library">
       <div class="sidehead"><h2>Effects</h2><span id="count"></span></div>
       <div id="effects" role="group" aria-label="Lighting effects"></div>
@@ -59,7 +80,7 @@
         <div id="sliders"></div>
         <div class="bottom">
           <p role="status" id="message">Connect your keyboard to save changes.</p>
-          <button class="primary" id="apply">Apply to keyboard<span data-icon="arrow"></span></button>
+          <button class="primary" id="apply">Connect to apply<span data-icon="arrow"></span></button>
         </div>
       </section>
     </div>
@@ -74,6 +95,7 @@
         <button class="choice" data-kind="demo"><span data-icon="keyboard"></span><span><strong>Try a simulated keyboard</strong><small>Test saving settings without a device.</small></span><span data-icon="right"></span></button>
       </div>
       <p id="hint"></p>
+      <a id="retry" href="" hidden>Reload Studio</a>
     </div>
     <div id="devicePanel" hidden>
       <p id="deviceInfo"></p>
@@ -106,6 +128,5 @@
     </div>
     <p id="alert" role="alert"></p>
   </dialog>
-  <noscript>Enable JavaScript to preview and control your keyboard lighting.</noscript>
 </body>
 </html>

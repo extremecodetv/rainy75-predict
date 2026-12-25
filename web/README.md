@@ -4,6 +4,8 @@
 
 ## Connect
 
+You can browse all 13 effects and adjust the preview without a device. To keep your edits, choose **Connect to apply** and review the settings before applying them. Connecting alone never writes the preview to the keyboard.
+
 Use Chrome or Edge on a desktop computer with compatible Rainy75 ZMK firmware. Choose **Connect keyboard**.
 
 - **USB cable** uses Web Serial. Select the MCUmgr console port (USB interface 00). The port used by ZMK Studio (interface 03) does not answer lighting requests. Windows assigns the COM numbers. If the probe fails, close other configurators and try the other Rainy port.
@@ -30,6 +32,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory web
 ```
 
 Open [localhost](http://127.0.0.1:8000/) and try the simulated keyboard. Check an effect, reorder the cycle, apply, reload and verify the saved state. Test an unsupported browser by disabling Web Serial and Web Bluetooth. Preview and simulation should still work.
+
+To test startup, block `vendor/rainy.js` in the browser's network tools and reload. The keyboard, 13 effects and four sliders should work. **Connect keyboard** should explain the missing connection tools. Unblock the script and reload to restore connections.
 
 Our hardware check used the JavaScript client's read requests over a local serial adapter with Rainy 75 Pro firmware 0.5.1. It returned all 13 effects and the current GPT-T9 settings. Automated writes use simulated USB and Bluetooth devices.
 
