@@ -1,18 +1,20 @@
 # Benchmarks
 
-The Rainy 75 Pro ANSI test build has **8,588 bytes** of application space left with standard logging and **29,224 bytes** with compact logging. On the English and Russian sentence tests, about three in five target letters land on one of the three highlighted keys.
+The [2.4 GHz build](build.md#24-ghz-dongle) has **15,408 bytes** of application space left. The original USB and Bluetooth build leaves **8,572 bytes** with standard logging and **29,208 bytes** with compact logging. On the English and Russian sentence tests, about three in five target letters land on one of the three highlighted keys.
 
 ## Firmware footprint
 
 [Build the ANSI application](build.md#build-profiles) with Zephyr SDK 0.17.0, the pinned port and the open BLE controller. [verify.py](../scripts/verify.py) checks the MCUboot payload and ELF. Compare each profile's `memory.json` with these measurements. All values are bytes.
 
-| Profile | Application size | Flash remaining | DLM used | DLM remaining |
-| --- | ---: | ---: | ---: | ---: |
-| `standard` | 441,972 | 8,588 | 124,556 | 6,516 |
-| `compact` | 421,336 | 29,224 | 124,428 | 6,644 |
-| `compact-ram` | 421,336 | 29,224 | 121,356 | 9,716 |
+| Outputs | Profile | Application size | Flash remaining | DLM used | DLM remaining |
+| --- | --- | ---: | ---: | ---: | ---: |
+| USB + BLE | `standard` | 441,988 | 8,572 | 124,556 | 6,516 |
+| USB + BLE | `compact` | 421,352 | 29,208 | 124,428 | 6,644 |
+| USB + BLE | `compact-ram` | 421,352 | 29,208 | 121,356 | 9,716 |
+| USB + BLE + 2.4 GHz | `compact` | 435,152 | 15,408 | 128,164 | 2,908 |
+| USB + BLE + 2.4 GHz | `compact-ram` | 435,152 | 15,408 | 125,092 | 5,980 |
 
-The application limit is 450,560 bytes. DLM and ILM each have 131,072 bytes. All three builds use 41,024 bytes of ILM, leaving 90,048 free. The `compact` profile has only been verified offline.
+The application limit is 450,560 bytes. DLM and ILM each have 131,072 bytes. The original port uses 41,024 bytes of ILM. The dongle fork uses 41,320 bytes. At matching log settings the fork adds 13,800 bytes of application code and data and 3,736 bytes of static DLM. The two ports also use different ZMK and Zephyr revisions.
 
 The application budget reserves two 4,096-byte sectors for MCUboot. It includes the packed model (36,060 bytes), English dictionary (24,565 bytes) and Russian dictionary (39,276 bytes). The 33,280-byte key/value cache lives in ILM. The RAM figures describe static allocations. Peak stack usage under load remains unmeasured.
 
@@ -42,4 +44,8 @@ The [C engine check](../training/README.md#check-the-included-model) replays fou
 
 ## Hardware coverage
 
-USB letter hints and Tab completion were tested on a Rainy 75 Pro ANSI. The `standard` and `compact-ram` builds with Bluetooth hints booted on the board and their images were verified over USB. The `compact-ram` trial also passed fallback readback, USB enumeration, RGB heartbeat and lighting settings checks. Physical typing on that profile still needs verification. Bluetooth hints and Tab behavior were checked with simulated endpoints only. Radio behavior, end-to-end latency and battery impact still need physical measurements.
+Earlier USB and BLE builds were tested on a Rainy 75 Pro ANSI. USB letter hints and Tab completion worked. The `standard` and `compact-ram` builds with Bluetooth hints booted on the board and their images were verified over USB. The `compact-ram` trial also passed fallback readback, USB enumeration, RGB heartbeat and lighting settings checks.
+
+The `--rf24g` build from `b6bd43f` booted on a Rainy 75 Pro ANSI in MCUboot test mode using the default `compact-ram` profile. Readback matched all 435,152 bytes of the running image and all 325,936 bytes of the confirmed fallback. The GPT-T9 lighting setting survived the update. With the keyboard's USB cable disconnected, the tester confirmed typing and next-letter hints through the stock Evision receiver (`320F:5088`).
+
+Native and RV32 QEMU tests cover the fork's protocol and lighting, simulated wireless outputs with USB power, pairing transitions, stale predictions and a failed USB key release during an output change. Bluetooth hints, wireless Tab behavior and switching outputs mid-word still need physical testing. End-to-end latency and battery impact remain unmeasured.

@@ -56,6 +56,10 @@ static uint32_t k_uptime_get_32(void) { return now; }
 #define K_MSEC(t) ((k_timeout_t)(t))
 #define K_FOREVER (-1)
 #define K_THREAD_DEFINE(name, size, fn, ...) static void (*const name)(void *, void *, void *) = fn
+#ifdef CONFIG_RAINY75_RF_24G
+static bool radio;
+bool rf24g_is_enabled(void) { return radio; }
+#endif
 #include "../src/adapter.c"
 
 uint32_t rrgb_param_get(uint8_t p) { return p == RRGB_P_VAL ? 200 : 1; }
@@ -107,6 +111,48 @@ static void type_prefix(void) {
            pixels[rp_led('s')].b == 32);
 }
 
+#ifdef CONFIG_RAINY75_RF_24G
+static void test_rf_hints(void) {
+    char out[RP_SUFFIX_MAX + 1];
+    int before = lookups;
+    observe(NULL);
+    type_prefix();
+    CHECK(lookups == before + 1 && session.shown);
+    radio = true; /* USB still selected and ready, even before the RF callback. */
+    CHECK(!rp_accept(out));
+    rp_rf_changed(RRGB_RF24G_PAIRING);
+    toggle();
+    CHECK(!session.enabled && !session.offered && !session.length);
+    rp_rf_changed(RRGB_RF24G_ACTIVE);
+    type_prefix();
+    CHECK(!can_offer() && !session.offered && !pixels[rp_led('\t')].g && !rp_accept(out));
+
+    key(4, true); key(4, false);
+    struct rp_job old = rp_take(&session);
+    CHECK(old.key == 'a');
+    rp_rf_changed(RRGB_RF24G_PAIRING);
+    CHECK(!session.enabled && session.generation != old.generation);
+    toggle();
+    CHECK(!session.enabled);
+    endpoint.transport = ZMK_TRANSPORT_NONE;
+    usb_ready = false;
+    rp_rf_changed(RRGB_RF24G_ACTIVE);
+    type_prefix();
+    rp_publish(&session, old, (struct rp_hint){{'a', 'b', 'c'}}, now);
+    render();
+    CHECK(lookups == before + 1 && pixels[rp_led('t')].g && !pixels[rp_led('\t')].g);
+
+    radio = false;
+    endpoint.transport = ZMK_TRANSPORT_USB;
+    usb_ready = true;
+    CHECK(!can_offer());
+    rp_rf_changed(RRGB_RF24G_OFF);
+    CHECK(!session.enabled && !session.length && !rp_accept(out));
+    type_prefix();
+    CHECK(lookups == before + 2 && rp_accept(out) == 2 && !strcmp(out, "tn"));
+}
+#endif
+
 int main(void) {
     CHECK(rp_worker == infer);
     char out[RP_SUFFIX_MAX + 1];
@@ -149,6 +195,9 @@ int main(void) {
     endpoint.transport = ZMK_TRANSPORT_USB;
     type_prefix();
     CHECK(lookups == 2 && rp_accept(out) == 2 && !strcmp(out, "tn"));
+#ifdef CONFIG_RAINY75_RF_24G
+    test_rf_hints();
+#endif
     puts("Adapter passed: BLE hints only, capped LEDs, USB completion, profile and auth reset");
     return 0;
 }

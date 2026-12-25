@@ -1,0 +1,4 @@
+3e0db878f71c66f9d071b373fca0958939722290 zmk-src
+69a616fb3c4ce82d4ae15b26a88a9095c616ff37 zephyr
+2732d5e686f96be6c30b0d2e8c4031e6add58721 modules/hal/hal_telink
+be8bd10dee7af029e122ef3f5c2b48b4056a119a bootloader/mcuboot

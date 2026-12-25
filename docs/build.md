@@ -42,7 +42,7 @@ python3 scripts/prepare.py --offline --engine /path/to/makes_sense/firmware \
     --words /path/to/words.bin --ru-words /path/to/ru_50k.txt
 ```
 
-The tests run on RV32 QEMU by default. For a host C compiler, use `bash scripts/test.sh ../rainy75-zmk --native`. The suites cover model predictions, all 31,049 Russian dictionary prefixes, the RGB overlay, session expiry, endpoint changes and HID reports. The adapter and Tab tests simulate USB and Bluetooth.
+The tests run on RV32 QEMU by default. For a host C compiler, use `bash scripts/test.sh ../rainy75-zmk --native`. The suites cover model predictions, all 31,049 Russian dictionary prefixes, the RGB overlay, session expiry, endpoint changes and HID reports. The adapter and Tab tests simulate USB and Bluetooth. Passing the dongle fork to the test script adds protocol, status LED and wireless output tests.
 
 ## Build profiles
 
@@ -71,6 +71,40 @@ The build checks effective logging settings, selected ZMK options, linked calls,
 | `artifacts/rainy75-config.html` | Local configurator with the extra lighting profile |
 | `.work/build/zephyr/zmk.elf` | ELF with symbols |
 | `.work/build/disassembly.txt` | RISC-V disassembly |
+
+## 2.4 GHz dongle
+
+This optional build adds the stock **Evision USB receiver** (`320F:5088`) to USB and Bluetooth on the Rainy 75 Pro ANSI. It uses [jfiedelak's fork](https://github.com/jfiedelak/rainy75-sk75-zmk/tree/4cd7dee59e8f230de1898f81bd919bd7637eef17) in a **separate** checkout. Use the same prerequisites as above and put the SDK under `rainy75-sk75-zmk/toolchain/zephyr-sdk-0.17.0`. The original port is optional for this build.
+
+```bash
+# From the directory containing rainy75-predict/
+git clone https://github.com/jfiedelak/rainy75-sk75-zmk.git
+cd rainy75-sk75-zmk
+git checkout --detach 4cd7dee59e8f230de1898f81bd919bd7637eef17
+# Set up the SDK here before continuing.
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install west
+west init -l zmk
+west update
+python3 -m pip install -r zephyr/scripts/requirements.txt pyelftools
+west zephyr-export
+./build.sh -p --rainy75 --ansi --rf24g --test-image
+cd ../rainy75-predict
+python3 scripts/prepare.py
+bash scripts/test.sh ../rainy75-sk75-zmk
+bash scripts/build.sh ../rainy75-sk75-zmk --rf24g
+```
+
+The script checks [the fork's patched trees](../scripts/trees-rf24g.lock) and stages its own copy in `.work/port-rf24g/`. The default radio profile is `compact-ram`. Look in `artifacts/rf24g/compact-ram/` for the test image, local configurator, build log and memory report. Add `--profile compact` to keep the larger log buffer and write to `artifacts/rf24g/compact/`. The radio build with standard logging exceeds the application limit.
+
+### Controls on the default ANSI keymap
+
+1. For first pairing, unplug the receiver. Hold **Fn + F4** for at least two seconds until F4 blinks green. Plug the receiver back in. Look for solid green on F4 while holding Fn. The keyboard saves the pairing locally. The image contains no factory pairing ID.
+2. Tap **Fn + F4** to toggle the dongle. **Fn + Home** cycles USB → 2.4 GHz → Bluetooth → USB, skipping unpaired outputs and unavailable USB. **Fn + F1–F3** select Bluetooth profiles. The dongle and Bluetooth share a radio.
+3. After switching outputs, hold **both Shift keys** again to enable hints. During pairing the status LEDs take priority. On either wireless output, Tab stays a regular key even with the USB cable attached.
+
+Saved Studio bindings can override these shortcuts. To check a new build, test the dongle with the cable connected and disconnected, then return to USB and start a fresh word. A suggestion from the previous output should never carry over. See [hardware precautions](#hardware-precautions) before any trial.
 
 ## Hardware precautions
 

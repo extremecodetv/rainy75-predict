@@ -4,10 +4,11 @@ Keep documentation and code comments in English. This ZMK module targets the Rai
 
 ## Development
 
+- Start each change on a feature branch based on the latest `origin/main`. Commit and push to the feature branch only. Use a pull request to merge into `main`. Never commit or push directly to `main`.
 - Use Linux or WSL. Follow [the build guide](docs/build.md) to prepare the sibling `../rainy75-zmk` checkout. The build checks its revision and the patched trees in `scripts/trees.lock`.
 - Edit `scripts/profile.py` or `scripts/keymap.py` for port integration. The scripts regenerate the staged copy in `.work/`. Keep the upstream checkout clean.
 - Keep inference in the worker in `src/adapter.c`. RGB rendering and key events must stay responsive. Discard stale predictions on context or endpoint changes.
-- Use the selected ZMK endpoint even when a USB cable supplies power. BLE gets letter hints only. USB completion requires a fresh, visible GPT-T9 offer and a physical Tab press.
+- Check the dongle state before the ZMK endpoint. USB can still appear selected while the dongle owns HID. Both wireless outputs get letter hints only. USB completion requires a fresh, visible GPT-T9 offer and a physical Tab press.
 - Keep the physical key mapping consistent across `src/keys.h`, `src/lighting.c`, `training/corpus.py` and `scripts/ruwords.py`. The host owns the layout.
 
 ## Verification
@@ -20,6 +21,10 @@ bash scripts/test.sh ../rainy75-zmk
 bash scripts/build.sh ../rainy75-zmk
 bash scripts/build.sh ../rainy75-zmk --profile compact
 bash scripts/build.sh ../rainy75-zmk --profile compact-ram
+# For the optional dongle build, prepare the separate fork in docs/build.md.
+bash scripts/test.sh ../rainy75-sk75-zmk
+bash scripts/build.sh ../rainy75-sk75-zmk --rf24g
+bash scripts/build.sh ../rainy75-sk75-zmk --rf24g --profile compact
 ```
 
 - Run builds sequentially. Check each [profile's](docs/build.md#build-profiles) `memory.json` against [benchmarks](docs/benchmarks.md) after changes to code or assets. Distinguish QEMU, mocked endpoints and physical tests in reports.
